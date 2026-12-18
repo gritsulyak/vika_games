@@ -176,24 +176,7 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
 .house canvas { border: 2px solid #111; border-radius: 4px; background: #7dd3fc; flex-shrink: 0; }
 
 /* kids */
-.kids-layout { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 14px; }
-@media (max-width: 900px) { .kids-layout { grid-template-columns: 1fr; } }
-.kids-grid { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
-.kid {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px; border-radius: 10px; background: #f1f5f9; cursor: pointer;
-  border: 3px solid transparent;
-}
-.kid.sel { border-color: #f59e0b; background: #fef3c7; }
-.kid.cry .face::after { content: "😭"; position: absolute; font-size: 14px; top: -6px; right: -6px; }
-.kid .face { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 26px; position: relative; flex-shrink: 0; }
-.kid-info { flex: 1; display: flex; flex-direction: column; font-size: 14px; }
-.kid-info small { color: #475569; }
-.stat { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-.stat span { width: 110px; font-size: 14px; }
-.bar { flex: 1; height: 14px; background: #e5e7eb; border-radius: 7px; overflow: hidden; }
-.bar i { display: block; height: 100%; width: 0; background: #22c55e; transition: width .4s; }
-#kid-panel h4 { margin: 10px 0 4px; }
+#screen-kids canvas { height: clamp(430px, 68vh, 720px); }
 
 /* overlay */
 .overlay {

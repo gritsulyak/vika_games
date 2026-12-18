@@ -280,17 +280,35 @@ try {
   await page.click('#screen-hub [data-go="kids"]');
   await sleep(600);
   check('режим Приюта активен', await page.$eval('#screen-kids', el => el.classList.contains('active')));
-  await page.evaluate(() => {
-    const btn = document.querySelector('#kids-pool [data-adopt]');
-    btn.click();
+  check('нижней панели больше нет', await page.$('.kids-layout') === null && await page.$('#kid-panel') === null);
+  // забираем первого ребёнка кликом по нему в 3D-мире (площадка приюта)
+  const poolPt = await page.evaluate(() => {
+    const K = Core._kids;
+    const sp = K.poolSpots()[0];
+    const s = K.screenPosOf(sp.x, 1.1, sp.z);
+    if (!s) return null;
+    const cv = document.getElementById('kids-canvas');
+    const r = cv.getBoundingClientRect();
+    return { x: r.left + s.x * r.width / cv.width, y: r.top + s.y * r.height / cv.height };
   });
-  await sleep(200);
+  check('ребёнок приюта спроецирован на экран (клик возможен)', poolPt !== null);
+  if (poolPt) await page.mouse.click(poolPt.x, poolPt.y);
+  await sleep(300);
   const homeLen = await page.evaluate(() => Core._kids.S().home.length);
-  check('первый ребёнок взят бесплатно', homeLen === 1);
-  await page.evaluate(() => document.querySelector('[data-do="praise"]').click());
-  await sleep(100);
+  check('клик по ребёнку в 3D забирает его бесплатно', homeLen === 1, `home=${homeLen}`);
+  // похвала — кнопка на карточке статуса над головой
+  const praisePt = await page.evaluate(() => {
+    const b = Core._kids.uiHits().find(h => h.do === 'praise');
+    if (!b) return null;
+    const cv = document.getElementById('kids-canvas');
+    const r = cv.getBoundingClientRect();
+    return { x: r.left + (b.x + b.w / 2) * r.width / cv.width, y: r.top + (b.y + b.h / 2) * r.height / cv.height };
+  });
+  check('карточка статуса с кнопками рисуется в 3D', praisePt !== null);
+  if (praisePt) await page.mouse.click(praisePt.x, praisePt.y);
+  await sleep(150);
   const obey = await page.evaluate(() => Core._kids.S().home[0].obey);
-  check('похвала в 3D-панели работает (+10)', obey === 60, `obey=${obey}`);
+  check('кнопка «Похвалить» на карточке работает (+10)', obey === 60, `obey=${obey}`);
   // ребёнок появился в 3D и идёт за героем
   await sleep(700);
   const kidPos = await page.evaluate(() => {
@@ -334,9 +352,55 @@ try {
   await sleep(1600);
   const place = await page.evaluate(() => Core._kids.S().place);
   check('герой дошёл до магазина и сменил место', place === 'shop', `place=${place}`);
-  const shopUI = await page.evaluate(() => !!document.querySelector('[data-do="food"]'));
-  check('в магазине появились продукты', shopUI);
+  const shopObjects = await page.evaluate(() =>
+    Core._kids.objects().filter(o => o.b === 'shop').map(o => o.key));
+  check('в магазине 3D-товары: одежда, обувь, еда, игрушка',
+    shopObjects.length >= 11 && shopObjects.includes('apple') && shopObjects.includes('cloth_basic'),
+    shopObjects.join(','));
   await shotStep('kids');
+  // душ дома: телепорт к дому, клик по душу — ребёнок вымылся
+  await page.evaluate(() => {
+    const p = Core._kids.player();
+    p.x = -28.3; p.z = -21.0;
+    Core._kids.S().home[0].clean = 10;
+  });
+  await sleep(400);
+  const showerPt = await page.evaluate(() => {
+    const K = Core._kids;
+    const ob = K.objects().find(o => o.key === 'shower');
+    const s = K.screenPosOf(ob.x, 1.5, ob.z);
+    if (!s) return null;
+    const cv = document.getElementById('kids-canvas');
+    const r = cv.getBoundingClientRect();
+    return { x: r.left + s.x * r.width / cv.width, y: r.top + s.y * r.height / cv.height };
+  });
+  if (showerPt) await page.mouse.click(showerPt.x, showerPt.y);
+  await sleep(200);
+  const cleanAfter = await page.evaluate(() => Core._kids.S().home[0].clean);
+  check('клик по душу в доме моет ребёнка (+50)', cleanAfter > 55, `clean=${cleanAfter.toFixed(1)}`);
+  // стол с бургером в бургерной: клик — ребёнок поел
+  await page.evaluate(() => {
+    const p = Core._kids.player();
+    p.x = 30; p.z = -17.6;
+    Core._kids.S().home[0].hunger = 10;
+  });
+  await sleep(400);
+  const coinsBeforeMeal = await page.evaluate(() => Core.data.coins);
+  const burgerPt = await page.evaluate(() => {
+    const K = Core._kids;
+    const ob = K.objects().find(o => o.key === 'burgerSet');
+    const s = K.screenPosOf(ob.x, 1.2, ob.z);
+    if (!s) return null;
+    const cv = document.getElementById('kids-canvas');
+    const r = cv.getBoundingClientRect();
+    return { x: r.left + s.x * r.width / cv.width, y: r.top + s.y * r.height / cv.height };
+  });
+  if (burgerPt) await page.mouse.click(burgerPt.x, burgerPt.y);
+  await sleep(200);
+  const meal = await page.evaluate(() => ({ hunger: Core._kids.S().home[0].hunger, coins: Core.data.coins }));
+  check('клик по столу с бургером кормит ребёнка (+45 сытости, −40 🪙)',
+    meal.hunger > 50 && meal.coins === coinsBeforeMeal - 40,
+    `hunger=${meal.hunger.toFixed(1)}, coins ${coinsBeforeMeal}→${meal.coins}`);
 
   /* ---------- 8. Лестницы E2E ---------- */
   await page.click('#screen-kids [data-go="hub"]');

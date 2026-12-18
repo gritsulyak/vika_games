@@ -213,7 +213,7 @@
     const fwd = [Math.sin(ren.cam.yaw), Math.cos(ren.cam.yaw)];
     const right = [Math.cos(ren.cam.yaw), -Math.sin(ren.cam.yaw)];
     let mx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
-    let mz = (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0);
+    let mz = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0); // W = вперёд по взгляду камеры
     if (!mx && !mz) { player.moving = false; return; }
     let vx = fwd[0] * mz + right[0] * mx;
     let vz = fwd[1] * mz + right[1] * mx;
@@ -454,7 +454,7 @@
     $('wave-info').textContent = wave.active
       ? `⚔ Атака! Осталось ${Math.ceil(wave.t)} с`
       : `Волна через ${Math.ceil(wave.t)} с`;
-    $('build-hearts').textContent = '❤'.repeat(Math.max(0, player.lives)) + '🖤'.repeat(3 - Math.max(0, player.lives));
+    $('build-hearts').textContent = '❤'.repeat(Math.min(3, Math.max(0, player.lives))) + '🖤'.repeat(Math.max(0, 3 - player.lives));
     const sh = $('build-shelter');
     sh.textContent = player.sheltered ? '🏠 Укрыт' : '';
     sh.style.display = player.sheltered ? 'block' : 'none';

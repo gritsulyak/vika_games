@@ -64,6 +64,14 @@ const combat = await page.evaluate(() => {
   m.x = p.x + 1.5; m.z = p.z; m.cx = Math.floor(m.x / 2); m.cz = Math.floor(m.z / 2);
   m.tcx = m.cx; m.tcz = m.cz;
   m.marker = 42;
+  // остальные монстры уводятся подальше: иначе их AABB может перекрыть луч
+  // и клик попадёт не в цель (флака-риск при 24 монстрах)
+  for (const q of B.mobs()) {
+    if (q === m) continue;
+    q.x = p.x + 60; q.z = p.z + 60;
+    q.cx = Math.floor(q.x / 2); q.cz = Math.floor(q.z / 2);
+    q.tcx = q.cx; q.tcz = q.cz;
+  }
   B.MOBS[m.type].speed = 0; // не убегает пока кликаем
   p.invT = 99;
   const hp0 = m.hp;
@@ -95,7 +103,8 @@ const dmg = await page.evaluate(async () => {
   const p = B.player();
   const m = B.mobs()[0];
   if (!m) return 'no mobs';
-  const lives0 = p.lives;
+  const lives0 = 5;
+  p.lives = 5; // запас жизней: чтобы смерть+респавн не маскировали факт атаки
   p.invT = 0;
   m.x = p.x + 1; m.z = p.z; m.cx = Math.floor(m.x / 2); m.cz = Math.floor(m.z / 2);
   m.tcx = m.cx; m.tcz = m.cz; m.atkT = 0.1;

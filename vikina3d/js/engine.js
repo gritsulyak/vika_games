@@ -119,8 +119,10 @@ const Engine = (() => {
       ctx.fillRect(0, 0, this.cv.width, this.cv.height);
     }
 
-    // box: {p:[x,y,z] center, s:[w,h,d], color, alpha?, ry?, rx?, rz?, cull?:[6]bool, stroke?}
+    // box: {p:[x,y,z] center, s:[w,h,d], color, alpha?, ry?, rx?, rz?, cull?:[6]bool, stroke?, bias?}
     // rotation order: world = Ry(ry) * Rx(rx) * Rz(rz) * local
+    // bias: сдвиг глубины для сортировки (больше = рисуется раньше, «дальше»);
+    // спасает painter's algorithm: большие полы/стены не перекрывают мебель на них
     box(b) {
       const cam = this.cam;
       const hw = b.s[0] / 2, hh = b.s[1] / 2, hd = b.s[2] / 2;
@@ -178,7 +180,7 @@ const Engine = (() => {
         let col = [base[0] * br, base[1] * br, base[2] * br];
         const ft = clamp01((depth - this.fogNear) / (this.fogFar - this.fogNear));
         if (ft > 0) col = mixRgb(col, this.fog, ft);
-        this.faces.push({ d: depth, sp, fill: rgbStr(col), alpha, stroke: b.stroke || null });
+        this.faces.push({ d: depth + (b.bias || 0), sp, fill: rgbStr(col), alpha, stroke: b.stroke || null });
       }
     }
 
