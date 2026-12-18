@@ -19,6 +19,15 @@
 
 Прогресс сохраняется в localStorage браузера.
 
+### 🧱 Закулисье 3D — [`vikina3d/index.html`](vikina3d/index.html)
+
+3D-версия «Закулисья» в стиле роблоксов: те же три режима и монеты, но мир — из блоков, а персонажи — блочные аватары.
+
+- Рендер свой, на canvas 2D (коробки + сортировка по глубине, туман, тени по сторонам света) — ни одной внешней библиотеки, как и все игры здесь.
+- Управление: WASD/стрелки — ходьба, мышь — поворот камеры, клик — поставить блок / ударить монстра, ПКМ — сломать блок.
+- Отдельный сейв (`zakulisye3d-save-v1`), оригинал не трогает.
+- Тесты: `cd vikina3d/test && npm i && node run.mjs --shots` (нужен Chrome) — 55 проверок: движок, логика режимов, E2E-прохождения, скриншоты.
+
 ### 🌀 Лабиринт — [`labirint/index.html`](labirint/index.html)
 
 1. Создай героя: мальчик или девочка, причёска, цвет волос, кожа, глаза, улыбка, одежда и обувь.
@@ -34,6 +43,7 @@
 Открой `index.html` в браузере или зайди на GitHub Pages:
 - <https://gritsulyak.github.io/vika_games/>
 - <https://gritsulyak.github.io/vika_games/vikina/>
+- <https://gritsulyak.github.io/vika_games/vikina3d/>
 - <https://gritsulyak.github.io/vika_games/labirint/>
 
 ## Структура
@@ -43,5 +53,7 @@ index.html            — главная страница со списком и
 vikina/index.html     — игра «Закулисье»
 vikina/css/style.css  — стили «Закулисья»
 vikina/js/            — логика режимов: core, build, kids, stairs
+vikina3d/index.html   — 3D-версия «Закулисья» (свой мини-движок)
+vikina3d/js/          — движок (engine), аватары (char3d), режимы
 labirint/index.html   — игра «Лабиринт»
 ```

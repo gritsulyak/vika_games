@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Закулисье 3D</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header id="topbar" class="hidden">
+  <div class="logo">ЗАКУЛИСЬЕ 3D</div>
+  <div class="coins">🪙 <span id="coins">0</span></div>
+</header>
+
+<section id="screen-start" class="screen active">
+  <div class="start">
+    <h1 class="title">ЗАКУЛИСЬЕ 3D</h1>
+    <p class="subtitle">Роблокс-мир: строй дом, расти детей, проходи полосу с зомби</p>
+    <button class="btn big" id="btn-play">▶ Играть</button>
+  </div>
+</section>
+
+<section id="screen-create" class="screen">
+  <h2>Создай персонажа</h2>
+  <div class="create-wrap">
+    <canvas id="preview" width="360" height="380"></canvas>
+    <div class="panel create-form">
+      <label>Имя <input id="char-name" maxlength="14"></label>
+      <div class="label">Стиль</div>
+      <div id="styles" class="btns"></div>
+      <label>Футболка <input type="color" id="c-shirt"></label>
+      <label>Штаны <input type="color" id="c-pants"></label>
+      <label>Кожа <input type="color" id="c-skin"></label>
+      <label>Волосы <input type="color" id="c-hair"></label>
+      <button class="btn big" id="btn-save-char">Готово</button>
+    </div>
+  </div>
+</section>
+
+<section id="screen-hub" class="screen">
+  <h2 id="hub-hello"></h2>
+  <div class="cards">
+    <div class="card" data-go="build">
+      <div class="icon">🏗️</div>
+      <h3>Строитель 3D</h3>
+      <p>Монстры охотятся за тобой — построй дом с дверью и крышей, спрячься внутри. Оцени дом и получи монеты, купи готовый дом.</p>
+    </div>
+    <div class="card" data-go="kids">
+      <div class="icon">👶</div>
+      <h3>Приют «Закулисье» 3D</h3>
+      <p>Бери детей, корми, одевай и расти их от 0 до 100 лет в 3D-городке. Береги от воров!</p>
+    </div>
+    <div class="card" data-go="stairs">
+      <div class="icon">🪜</div>
+      <h3>Лестницы 3D</h3>
+      <p>Выбери кнопку, залезь на лестницу и пройди 3D-полосу с зомби. Приз: 2000 🪙</p>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn" data-go="create">Сменить персонажа</button>
+  </div>
+</section>
+
+<section id="screen-build" class="screen">
+  <div class="game-bar">
+    <button class="btn small" data-go="hub">← В меню</button>
+    <h2>🏗️ Строитель 3D</h2>
+    <div id="wave-info" class="wave"></div>
+  </div>
+  <div class="build-layout">
+    <div class="panel canvas-wrap">
+      <canvas id="build-canvas"></canvas>
+      <div class="canvas-hud">
+        <div id="build-hearts" class="hud-hearts"></div>
+        <div id="build-shelter" class="hud-shelter"></div>
+      </div>
+      <p class="hint">WASD/стрелки — ходить, мышь — камера (ЛКМ-тянуть вращает, колесо — зум, ПКМ-тянуть — вращать). Клик — поставить блок или ударить монстра, ПКМ — убрать блок. Q/E — поворот камеры. Монстры не могут сломать стены: построй дом с дверью и крышей и прячься внутри.</p>
+    </div>
+    <aside class="panel side">
+      <h3>Блоки</h3>
+      <div id="palette" class="palette"></div>
+      <h3>Движение</h3>
+      <div id="dpad">
+        <button class="btn small" data-dir="up">↑</button>
+        <div class="row3">
+          <button class="btn small" data-dir="left">←</button>
+          <button class="btn small" data-dir="down">↓</button>
+          <button class="btn small" data-dir="right">→</button>
+        </div>
+      </div>
+      <h3>Монстры, которые атакуют</h3>
+      <div id="mobs-box" class="col"></div>
+      <div class="btns">
+        <button id="btn-night" class="btn small">☀ День</button>
+        <button id="btn-clear" class="btn small">🗑 Очистить</button>
+      </div>
+      <button id="btn-eval" class="btn">✅ Оценить дом и получить монеты</button>
+      <p id="build-msg" class="msg"></p>
+      <h3>Магазин домов</h3>
+      <div id="market" class="col"></div>
+      <h3>Мои дома</h3>
+      <div id="gallery" class="gallery"></div>
+    </aside>
+  </div>
+</section>
+
+<section id="screen-kids" class="screen">
+  <div class="game-bar">
+    <button class="btn small" data-go="hub">← В меню</button>
+    <h2>👶 Приют «Закулисье» 3D</h2>
+    <div id="kids-clock" class="wave"></div>
+  </div>
+  <div class="panel canvas-wrap">
+    <canvas id="kids-canvas"></canvas>
+    <p class="hint">WASD — ходить, мышь — камера, клик по земле — идти туда. Клик по ребёнку — выбрать его. Клик по дому, магазину или бургерной — все сами туда идут. Дети ходят за тобой!</p>
+  </div>
+  <div id="kids-places" class="btns"></div>
+  <p id="kids-note" class="note"></p>
+  <div class="kids-layout">
+    <div class="panel">
+      <h3>Дом</h3>
+      <div id="kids-home" class="kids-grid"></div>
+    </div>
+    <div class="panel" id="kid-panel"></div>
+    <div class="panel">
+      <h3>Приют</h3>
+      <div class="btns"><button class="btn small" data-adopt-all>Взять всех — 500 🪙</button></div>
+      <div id="kids-pool" class="kids-grid"></div>
+    </div>
+  </div>
+  <p class="hint">За выбранным ребёнком ты смотришь. Ночью воры крадут непослушных детей (послушность ниже 30), за которыми не смотришь. Украли одного — скоро заберут остальных непослушных. Послушных не тронут.</p>
+</section>
+
+<section id="screen-stairs" class="screen">
+  <div class="game-bar">
+    <button class="btn small" data-go="hub">← В меню</button>
+    <h2>🪜 Лестницы 3D</h2>
+    <div id="stairs-mode" class="wave"></div>
+  </div>
+  <div class="panel canvas-wrap">
+    <canvas id="stairs-canvas"></canvas>
+    <div class="canvas-hud stairs-hud">
+      <div id="stairs-hearts" class="hud-hearts"></div>
+      <div class="hud-prog"><i id="stairs-prog"></i></div>
+    </div>
+    <p class="hint">1) Выбери кнопку: одна из них злая и исчезнет, если на неё нажать. Она отличается, если присмотреться.<br>2) Нажми на лестницу — персонаж запрыгнет наверх: низкая — катушка, средняя — катушка с прыжком, высокая — ковёр-самолёт.<br>3) Беги вперёд: ←/→ — смена полосы, Пробел / ↑ / тап — прыжок. На ковре держи кнопку, чтобы лететь вверх.</p>
+  </div>
+</section>
+
+<div id="overlay" class="overlay hidden">
+  <div class="box">
+    <h2 id="ov-title"></h2>
+    <p id="ov-text"></p>
+    <button id="ov-btn" class="btn big"></button>
+  </div>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/char3d.js"></script>
+<script src="js/core.js"></script>
+<script src="js/build.js"></script>
+<script src="js/kids.js"></script>
+<script src="js/stairs.js"></script>
+</body>
+</html>
