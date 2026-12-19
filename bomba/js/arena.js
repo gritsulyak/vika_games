@@ -828,8 +828,21 @@ const Arena = (() => {
     if (isTouch ? !joy.wasDrag(e) : !orbit.wasDrag()) tryPass(0);
   });
 
-  $('arena-pass').addEventListener('click', () => tryPass(0));
-  $('arena-pass-side').addEventListener('click', () => tryPass(0));
+  function bindPassButton(id) {
+    const btn = $(id);
+    if (!btn) return;
+    // срабатывает сразу по нажатию, а не по click: на телефоне click может не прийти,
+    // если второй палец в этот момент держит джойстик на поле
+    btn.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (btn.disabled) return;
+      e.preventDefault();
+      tryPass(0);
+    });
+    btn.addEventListener('click', () => tryPass(0));
+  }
+  bindPassButton('arena-pass');
+  bindPassButton('arena-pass-side');
   $('arena-restart').addEventListener('click', () => {
     if (A.active) startRound();
   });

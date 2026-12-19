@@ -195,6 +195,33 @@ try {
   }));
   check('передача бомбы кнопкой «Передать»', passed.holder === 1 && !passed.sideReady, JSON.stringify(passed));
 
+  // кнопка срабатывает в момент нажатия, даже если игрок в этот момент бежит
+  await page.evaluate(() => {
+    const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];
+    p.x = 0; p.z = 0; p.dead = false;
+    b.x = 2.4; b.z = 0;
+    A.chars[2].x = 12; A.chars[2].z = 12;
+    A.chars[3].x = 12; A.chars[3].z = -12;
+    A.orbit.yaw = 0;
+    A.fuse = 9;
+    A.passCd = 0; A.passLinger = 0; A.playerPassBlock = 0;
+    Bomba.Arena.debug.setHolder(0);
+  });
+  await sleep(80);
+  const passBtn = await page.$eval('#arena-pass-side', el => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.keyboard.down('KeyW');
+  await sleep(40);
+  await page.mouse.move(passBtn.x, passBtn.y);
+  await page.mouse.down();
+  await sleep(50);
+  const pressedHolder = await page.evaluate(() => Bomba.Arena.state.holder);
+  await page.mouse.up();
+  await page.keyboard.up('KeyW');
+  check('кнопка «Передать» срабатывает в момент нажатия, даже во время бега', pressedHolder !== 0, 'holder=' + pressedHolder);
+
   // широкая зона передачи: кнопка желтеет уже на расстоянии ~4–5
   await page.evaluate(() => {
     const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];

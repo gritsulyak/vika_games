@@ -196,6 +196,43 @@ for (const vp of [
     await sleep(680);
     const noReturn = await page.evaluate(() => ({ holder: Bomba.Arena.state.holder, block: Bomba.Arena.state.playerPassBlock }));
     check(`${vp.name}: бот не возвращает бомбу сразу после паса (1 с)`, noReturn.holder !== 0 && noReturn.block > 0, JSON.stringify(noReturn));
+
+    // пас вторым пальцем, пока первый палец держит джойстик на поле
+    await page.evaluate(() => {
+      const s = Bomba.Arena.state, p = s.chars[0], b = s.chars[1];
+      p.x = 0; p.z = 0; b.x = 1.8; b.z = 0;
+      s.chars[2].x = 12; s.chars[2].z = 12;
+      s.chars[3].x = 12; s.chars[3].z = -12;
+      Bomba.Arena.debug.setHolder(0);
+      Bomba.Arena.debug.setFuse(9.5);
+      s.passCd = 0; s.passLinger = 0; s.playerPassBlock = 0;
+    });
+    await sleep(90);
+    const passBtnBox = await page.$eval('#arena-pass', el => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    const jx = arenaBox.x + arenaBox.w * 0.5, jy = arenaBox.y + arenaBox.h * 0.62;
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: jx, y: jy, id: 1 }] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: jx, y: jy - 30, id: 1 }] });
+    await sleep(40);
+    const heldBefore = await page.evaluate(() => ({
+      holder: Bomba.Arena.state.holder,
+      joy: Bomba.Arena.state.joy.active(),
+      ready: Bomba.Arena.state.ready
+    }));
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: jx, y: jy - 30, id: 1 }, { x: passBtnBox.x, y: passBtnBox.y, id: 2 }]
+    });
+    await sleep(90);
+    const twoFinger = await page.evaluate(() => ({ holder: Bomba.Arena.state.holder }));
+    check(`${vp.name}: пас вторым пальцем при зажатом джойстике`,
+      heldBefore.joy && heldBefore.ready && heldBefore.holder === 0 && twoFinger.holder !== 0,
+      JSON.stringify({ heldBefore, ...twoFinger }));
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(80);
+    await page.evaluate(() => { Bomba.Arena.state.joy.reset(); });
     if (vp.name === '390x844' && SHOT) await page.screenshot({ path: path.join(SHOTS, 'm-arena.png') });
 
     // Хамкелекон
