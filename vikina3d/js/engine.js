@@ -349,23 +349,30 @@ const Engine = (() => {
   // shared third-person orbit camera control: drag to look, wheel to zoom
   function orbitControl(canvas, cam, opts = {}) {
     const st = { yaw: cam.yaw, pitch: cam.pitch, dist: opts.dist || 10, minPitch: 0.05, maxPitch: 1.35, minDist: opts.minDist || 4, maxDist: opts.maxDist || 22 };
-    let dragging = false, lx = 0, ly = 0, moved = 0;
+    let dragging = false, pointerId = null, lx = 0, ly = 0, moved = 0, threshold = 6;
     canvas.addEventListener('pointerdown', e => {
+      if (dragging) return; // одна активная точка вращения; второй палец не мешает
       if (e.button === 1 || e.button === 2 || (e.button === 0 && opts.dragButton === 0)) {
-        dragging = true; lx = e.clientX; ly = e.clientY; moved = 0;
-        canvas.setPointerCapture(e.pointerId);
+        dragging = true; pointerId = e.pointerId; threshold = e.pointerType === 'touch' ? 14 : 6;
+        lx = e.clientX; ly = e.clientY; moved = 0;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       }
     });
     canvas.addEventListener('pointermove', e => {
-      if (!dragging) return;
+      if (!dragging || e.pointerId !== pointerId) return;
       const dx = e.clientX - lx, dy = e.clientY - ly;
       lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
       st.yaw -= dx * 0.006;
       st.pitch = Math.max(st.minPitch, Math.min(st.maxPitch, st.pitch + dy * 0.005));
     });
-    const up = e => { dragging = false; };
+    const up = e => {
+      if (!dragging) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
+      dragging = false; pointerId = null;
+    };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', up);
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       st.dist = Math.max(st.minDist, Math.min(st.maxDist, st.dist + e.deltaY * 0.01));
@@ -383,7 +390,7 @@ const Engine = (() => {
       cam.yaw = Math.atan2(ox, oz);
       cam.pitch = Math.asin(Math.max(-1, Math.min(1, -oy / l)));
     };
-    st.wasDrag = () => moved > 6;
+    st.wasDrag = () => moved > threshold;
     return st;
   }
 

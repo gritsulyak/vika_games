@@ -118,6 +118,57 @@
     }
   }
 
+  // ---- touch controls (overlaid on canvas) ----
+  const touchEl = $('stairs-touch');
+  const jumpBtn = $('stairs-jump');
+  const jumpLabel = $('stairs-jump-label');
+  const jumpHeld = new Map(); // pointerId -> button|null
+  function startJump(pointerId, btn) {
+    jumpHeld.set(pointerId, btn || null);
+    jumpReq = true;
+    holdUp = true;
+    if (btn) btn.classList.add('pressed');
+  }
+  function endJump(pointerId) {
+    if (!jumpHeld.has(pointerId)) return;
+    const btn = jumpHeld.get(pointerId);
+    jumpHeld.delete(pointerId);
+    if (btn) btn.classList.remove('pressed');
+    if (!jumpHeld.size) holdUp = false;
+  }
+  function clearJumps() {
+    for (const btn of jumpHeld.values()) if (btn) btn.classList.remove('pressed');
+    jumpHeld.clear();
+    holdUp = false;
+  }
+  if (jumpBtn) {
+    jumpBtn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (!active || stage !== 3) return;
+      try { jumpBtn.setPointerCapture(e.pointerId); } catch (_) {}
+      startJump(e.pointerId, jumpBtn);
+    });
+    jumpBtn.addEventListener('contextmenu', e => e.preventDefault());
+    jumpBtn.addEventListener('lostpointercapture', e => endJump(e.pointerId));
+  }
+  for (const b of document.querySelectorAll('#stairs-touch [data-lane]')) {
+    const d = Number(b.dataset.lane);
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (!active || stage !== 3) return;
+      lane = Math.max(0, Math.min(2, lane + d));
+      b.classList.add('pressed');
+    });
+    const up = () => b.classList.remove('pressed');
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('pointerleave', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  window.addEventListener('pointerup', e => endJump(e.pointerId));
+  window.addEventListener('pointercancel', e => endJump(e.pointerId));
+  window.addEventListener('blur', clearJumps);
+
   const JUMP_KEYS = ['Space', 'ArrowUp', 'KeyW'];
   window.addEventListener('keydown', e => {
     if (!active) return;
@@ -134,16 +185,14 @@
   window.addEventListener('keyup', e => {
     if (JUMP_KEYS.includes(e.code)) holdUp = false;
   });
-  cv.addEventListener('pointerdown', () => {
+  cv.addEventListener('pointerdown', e => {
     if (!active || stage !== 3) return;
-    jumpReq = true;
-    holdUp = true;
+    startJump(e.pointerId, null);
   });
   cv.addEventListener('pointerup', e => {
     if (!active) return;
     if (stage < 3 && !orbit.wasDrag()) handleClick(e);
   });
-  window.addEventListener('pointerup', () => { holdUp = false; });
 
   function update(dt) {
     const M = MODES[mode];
@@ -304,6 +353,8 @@
     const prog = Math.max(0, Math.min(1, runZ / GOAL));
     $('stairs-prog').style.width = (prog * 100) + '%';
     $('stairs-mode').textContent = stage === 3 && mode ? LADDERS.find(l => l.mode === mode).name : '';
+    if (touchEl) touchEl.hidden = stage !== 3;
+    if (jumpLabel) jumpLabel.textContent = mode === 'fly' ? 'Вверх' : 'Прыжок';
   }
 
   function frame(now) {
@@ -363,6 +414,8 @@
       active = false;
       if (raf) cancelAnimationFrame(raf);
       raf = null;
+      clearJumps();
+      if (touchEl) touchEl.hidden = true;
       hideOverlay();
     }
   });

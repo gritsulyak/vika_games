@@ -24,6 +24,7 @@
     { name: 'Коттедж', price: 800, w: 11, d: 7 }
   ];
   const LIKERS = ['🤖 Робот Бип', '🤖 Робот Искра', '🧑 Игрок Саша', '🧑 Игрок Маша', '🧑 Игрок Кирилл'];
+  const TOOL_ICONS = { wood: '🪵', stone: '🪨', brick: '🧱', glass: '🪟', roof: '🏠', door: '🚪', break: '⛏️' };
 
   const cv = $('build-canvas');
   const ren = new Engine.Renderer(cv);
@@ -35,6 +36,7 @@
   let tool = 'wood', night = false, busy = false;
   const player = { x: 1.5 * CELL, z: (ROWS - 1.5) * CELL, lives: 3, invT: 0, sheltered: false, walkT: 0, moving: false, yaw: Math.PI };
   const keys = new Set();
+  const dpad = bindDirectionPad($('screen-build'), keys);
   const activeMobs = new Set(Object.keys(MOBS));
   const wave = { active: false, t: WAVE_EVERY, spawnT: 0 };
   let target = null; // {cell:[x,y,z], normal:[..], place:boolean}
@@ -513,19 +515,16 @@
     const d = KEYMAP[e.code];
     if (d) keys.delete(d);
   });
-  for (const b of document.querySelectorAll('#dpad button')) {
-    const dir = b.dataset.dir;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(dir); });
-    b.addEventListener('pointerup', () => keys.delete(dir));
-    b.addEventListener('pointerleave', () => keys.delete(dir));
-  }
 
   // ---- side panel ----
   function buildPalette() {
     const pal = $('palette');
+    const touchPal = $('build-touch-palette');
     pal.innerHTML = '';
+    if (touchPal) touchPal.innerHTML = '';
     for (const [k, b] of Object.entries(BLOCKS)) {
       const btn = document.createElement('button');
+      btn.type = 'button';
       btn.className = 'tool' + (k === tool ? ' sel' : '');
       const sw = document.createElement('span');
       sw.className = 'sw';
@@ -533,6 +532,17 @@
       btn.append(sw, b.name);
       btn.onclick = () => { tool = k; buildPalette(); };
       pal.append(btn);
+      if (touchPal) {
+        const tb = document.createElement('button');
+        tb.type = 'button';
+        tb.className = 'touch-tool' + (k === tool ? ' sel' : '');
+        tb.dataset.tool = k;
+        tb.title = b.name;
+        tb.setAttribute('aria-label', b.name);
+        tb.textContent = TOOL_ICONS[k] || b.name;
+        tb.onclick = () => { tool = k; buildPalette(); };
+        touchPal.append(tb);
+      }
     }
   }
 
@@ -689,6 +699,7 @@
     leave() {
       if (raf) cancelAnimationFrame(raf);
       raf = null;
+      dpad.clear();
     }
   });
 })();

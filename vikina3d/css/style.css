@@ -1,5 +1,7 @@
 * { box-sizing: border-box; }
 
+html { -webkit-text-size-adjust: 100%; }
+
 body {
   margin: 0;
   font-family: "Trebuchet MS", "Segoe UI", sans-serif;
@@ -106,6 +108,7 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
 
 /* 3D canvases */
 .canvas-wrap { position: relative; }
+.canvas-stage { position: relative; }
 .canvas-wrap canvas {
   display: block;
   width: 100%;
@@ -117,6 +120,162 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
   cursor: crosshair;
 }
 
+/* touch/mobile controls overlay on the game canvas (hidden on desktop) */
+.touch-ui {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.touch-ui[hidden] { display: none !important; }
+.touch-ui button {
+  pointer-events: auto;
+  font-family: inherit;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(17, 24, 39, .62);
+  border: 2px solid rgba(255, 255, 255, .82);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .35);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.touch-ui button.pressed,
+.touch-ui button:active {
+  background: #facc15;
+  color: #111827;
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .35);
+}
+.touch-dpad {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, 46px);
+  grid-template-rows: repeat(2, 46px);
+  grid-template-areas: ". up ." "left down right";
+  gap: 4px;
+}
+.touch-dpad button {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 22px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch-dpad [data-dir="up"] { grid-area: up; }
+.touch-dpad [data-dir="left"] { grid-area: left; }
+.touch-dpad [data-dir="down"] { grid-area: down; }
+.touch-dpad [data-dir="right"] { grid-area: right; }
+.touch-palette {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(17, 24, 39, .38);
+}
+.touch-palette button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch-palette button.sel {
+  background: #facc15;
+  color: #111827;
+  border-color: #fff;
+  box-shadow: 0 0 0 2px #f59e0b, 0 3px 0 rgba(0, 0, 0, .35);
+}
+.touch-places {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 12px);
+}
+.touch-places button {
+  padding: 7px 9px;
+  min-height: 36px;
+  border-radius: 11px;
+  font-size: 12px;
+  background: rgba(22, 163, 74, .88);
+}
+.touch-places button.on {
+  background: #facc15;
+  color: #111827;
+  border-color: #fff;
+  outline: 2px solid #f59e0b;
+}
+.stairs-touch .touch-lanes {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 8px;
+}
+.touch-lanes button {
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 16px;
+  font-size: 24px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch-jump {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 24px;
+  line-height: 1;
+  background: rgba(22, 163, 74, .9);
+}
+.touch-jump small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.hint-touch { display: none; }
+.desktop-only { display: block; }
+
 /* HUD over canvas */
 .canvas-hud {
   position: absolute;
@@ -127,6 +286,7 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
   pointer-events: none;
 }
 .hud-hearts {
+  white-space: nowrap;
   font-size: 22px;
   text-shadow: 0 2px 3px rgba(0,0,0,.5);
   background: rgba(17,24,39,.55);
@@ -184,3 +344,40 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
   display: flex; align-items: center; justify-content: center; z-index: 50;
 }
 .overlay .box { background: #fff; padding: 26px; border-radius: 18px; text-align: center; max-width: 380px; }
+/* ---------- mobile / touch: controls are overlaid on the game canvas ---------- */
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .screen { padding: 10px; }
+  .game-bar { gap: 6px; margin-bottom: 8px; }
+  .game-bar h2 { font-size: 20px; }
+  .panel { padding: 10px; }
+  .desktop-only,
+  #kids-places { display: none !important; }
+  .hint-desktop { display: none; }
+  .hint-touch { display: block; }
+  .canvas-wrap canvas {
+    height: clamp(260px, 56vh, 620px);
+    height: clamp(260px, 56svh, 620px);
+  }
+  #screen-kids canvas {
+    height: clamp(280px, 56vh, 680px);
+    height: clamp(280px, 56svh, 680px);
+  }
+  .touch-ui { display: block; }
+  .touch-ui[hidden] { display: none !important; }
+  .touch-dpad {
+    left: 8px;
+    bottom: 8px;
+  }
+  .touch-palette { top: 48px; }
+  .touch-places { top: 8px; }
+  .touch-lanes { left: 8px; bottom: 8px; }
+  .touch-jump { right: 8px; bottom: 8px; }
+  .side { padding: 12px; }
+  .hint { font-size: 13px; }
+}
+@media (max-width: 350px) {
+  .touch-palette button { width: 32px; height: 32px; font-size: 15px; }
+  .touch-dpad { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px); }
+  .touch-dpad button { width: 42px; height: 42px; font-size: 20px; }
+  .touch-places button { padding: 6px 7px; font-size: 11px; }
+}

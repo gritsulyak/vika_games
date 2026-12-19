@@ -12,6 +12,49 @@ const STYLES = {
 const $ = id => document.getElementById(id);
 const rnd = n => Math.floor(Math.random() * n);
 
+/* Общий хелпер для экранных стрелок (d-pad): мышь + мультитач.
+   Держит набор keys, пока палец на кнопке; корректно отпускает при
+   pointerup/cancel/lostpointercapture и при потере фокуса. */
+function bindDirectionPad(root, keys) {
+  const held = new Map(); // pointerId -> { dir, btn }
+  const release = e => {
+    if (!e || e.pointerId === undefined) return;
+    const h = held.get(e.pointerId);
+    if (!h) return;
+    held.delete(e.pointerId);
+    let stillHeld = false;
+    for (const q of held.values()) if (q.dir === h.dir) { stillHeld = true; break; }
+    if (!stillHeld) keys.delete(h.dir);
+    h.btn.classList.remove('pressed');
+  };
+  if (!root) return { clear() { keys.clear(); } };
+  for (const btn of root.querySelectorAll('[data-dir]')) {
+    const dir = btn.dataset.dir;
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const prev = held.get(e.pointerId);
+      if (prev) { prev.btn.classList.remove('pressed'); if (prev.dir !== dir) keys.delete(prev.dir); }
+      held.set(e.pointerId, { dir, btn });
+      keys.add(dir);
+      btn.classList.add('pressed');
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  const clear = () => {
+    for (const h of held.values()) h.btn.classList.remove('pressed');
+    held.clear();
+    keys.clear();
+  };
+  window.addEventListener('blur', clear);
+  return { clear };
+}
+
 function charFrom(style, name) {
   const s = STYLES[style];
   return { name, style, shirt: s.shirt, pants: s.pants, skin: s.skin, hair: s.hair };

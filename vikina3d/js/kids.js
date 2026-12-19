@@ -84,6 +84,7 @@
   const ren = new Engine.Renderer(cv);
   const orbit = Engine.orbitControl(cv, ren.cam, { dragButton: 0, dist: 13, minDist: 5, maxDist: 26 });
   const keys = new Set();
+  const dpad = bindDirectionPad($('screen-kids'), keys);
   const player = { x: -18, z: 6, yaw: 0, walkT: 0, moving: false, auto: null, autoPlace: null };
   const hist = [];
   const kidVis = {};   // id -> {x, z, walkT, yaw, moving}
@@ -201,15 +202,19 @@
 
   // ---- DOM (компактно: часы, заметка, кнопки мест) ----
   function renderPlaces(K) {
-    const box = $('kids-places');
-    box.innerHTML = '';
-    for (const [id, pl] of Object.entries(PLACES)) {
-      const b = document.createElement('button');
-      b.className = 'btn' + ((K.place || 'home') === id ? ' on' : '');
-      b.dataset.place = id;
-      b.textContent = pl.name;
-      b.onclick = () => goPlace(id);
-      box.append(b);
+    for (const boxId of ['kids-places', 'kids-touch-places']) {
+      const box = $(boxId);
+      if (!box) continue;
+      box.innerHTML = '';
+      for (const [id, pl] of Object.entries(PLACES)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = (boxId === 'kids-places' ? 'btn' : 'touch-place') + ((K.place || 'home') === id ? ' on' : '');
+        b.dataset.place = id;
+        b.textContent = pl.name;
+        b.onclick = () => goPlace(id);
+        box.append(b);
+      }
     }
   }
 
@@ -590,7 +595,12 @@
     const H = pad * 2 + 26 * u + 16 * u + 15 * u + FIELDS.length * 22 * u + (warn ? 16 * u : 0) + 8 * u + 34 * u;
     let x = Math.max(10 * u, Math.min(head.x - W / 2, cv.width - W - 10 * u));
     let y = head.y - H - 18 * u;
-    if (y < 10 * u) y = Math.min(head.y + 30 * u, cv.height - H - 10 * u);
+    // на мобильном поверх canvas сверху места и снизу d-pad — не прячем под них карточку
+    const touchLayout = window.matchMedia && window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)').matches;
+    const minY = (touchLayout ? 48 : 10) * u;
+    const maxY = Math.max(10 * u, cv.height - H - (touchLayout ? 108 : 10) * u);
+    if (y < minY) y = Math.min(minY, maxY);
+    if (y > maxY) y = maxY;
     // фон
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.35)';
@@ -946,6 +956,7 @@
       kidTimer = null;
       if (raf) cancelAnimationFrame(raf);
       raf = null;
+      dpad.clear();
     }
   });
 })();
