@@ -353,7 +353,7 @@ const Camp = (() => {
     ix /= len; iy /= len;
     const yaw = ren.cam.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
-    const rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
     let dx = fx * iy + rx * ix;
     let dz = fz * iy + rz * ix;
     const dl = Math.hypot(dx, dz) || 1;

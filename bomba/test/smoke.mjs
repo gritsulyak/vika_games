@@ -99,6 +99,34 @@ try {
   const after = await page.evaluate(() => ({ x: Bomba.Arena.state.chars[0].x, z: Bomba.Arena.state.chars[0].z }));
   check('игрок двигается с клавиатуры', Math.hypot(after.x - before.x, after.z - before.z) > 0.5, JSON.stringify({ before, after }));
 
+  // направления движения относительно камеры (камера повёрнута)
+  await page.evaluate(() => { Bomba.Arena.state.orbit.yaw = 0.9; });
+  await sleep(160);
+  const arenaDir = {};
+  for (const key of ['KeyW', 'KeyD', 'KeyS', 'KeyA']) {
+    const p0 = await page.evaluate(() => {
+      const s = Bomba.Arena.state;
+      return { x: s.chars[0].x, z: s.chars[0].z, yaw: s.ren.cam.yaw };
+    });
+    await page.keyboard.down(key);
+    await sleep(260);
+    await page.keyboard.up(key);
+    await sleep(40);
+    const p1 = await page.evaluate(() => { const c = Bomba.Arena.state.chars[0]; return { x: c.x, z: c.z }; });
+    const dx = p1.x - p0.x, dz = p1.z - p0.z;
+    arenaDir[key] = {
+      sx: dx * Math.cos(p0.yaw) - dz * Math.sin(p0.yaw),
+      depth: dx * Math.sin(p0.yaw) + dz * Math.cos(p0.yaw)
+    };
+  }
+  const dirStr = JSON.stringify(arenaDir, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v);
+  check('арена: W бежит вверх экрана (от камеры)', arenaDir.KeyW.depth > 0.4 && arenaDir.KeyW.depth > Math.abs(arenaDir.KeyW.sx) * 2, dirStr);
+  check('арена: D бежит вправо по экрану', arenaDir.KeyD.sx > 0.4 && arenaDir.KeyD.sx > Math.abs(arenaDir.KeyD.depth) * 2, dirStr);
+  check('арена: S бежит вниз экрана (к камере)', arenaDir.KeyS.depth < -0.4 && -arenaDir.KeyS.depth > Math.abs(arenaDir.KeyS.sx) * 2, dirStr);
+  check('арена: A бежит влево по экрану', arenaDir.KeyA.sx < -0.4 && -arenaDir.KeyA.sx > Math.abs(arenaDir.KeyA.depth) * 2, dirStr);
+  await page.evaluate(() => { Bomba.Arena.state.orbit.yaw = 0; });
+  await sleep(100);
+
   // пас: ставим игрока и бота рядом
   await page.evaluate(() => {
     const A = Bomba.Arena.state;
@@ -190,6 +218,37 @@ try {
   }));
   check('Хамкелекон открыт за 20 кнопок', campState.screen === 'camp' && campState.unlocked && campState.knopki === 0, JSON.stringify(campState));
   check('Огонёк на месте', campState.state === 'idle', campState.state);
+
+  // направления движения относительно камеры в Хамкелеконе
+  await page.evaluate(() => { Bomba.Camp.state.orbit.yaw = -0.7; });
+  await sleep(160);
+  const campDir = {};
+  for (const key of ['KeyW', 'KeyD', 'KeyS', 'KeyA']) {
+    const p0 = await page.evaluate(() => {
+      const s = Bomba.Camp.state;
+      return { x: s.player.x, z: s.player.z, yaw: s.ren.cam.yaw };
+    });
+    await page.keyboard.down(key);
+    await sleep(260);
+    await page.keyboard.up(key);
+    await sleep(40);
+    const p1 = await page.evaluate(() => { const p = Bomba.Camp.state.player; return { x: p.x, z: p.z }; });
+    const dx = p1.x - p0.x, dz = p1.z - p0.z;
+    campDir[key] = {
+      sx: dx * Math.cos(p0.yaw) - dz * Math.sin(p0.yaw),
+      depth: dx * Math.sin(p0.yaw) + dz * Math.cos(p0.yaw)
+    };
+  }
+  const campDirStr = JSON.stringify(campDir, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v);
+  check('Хамкелекон: W бежит вверх экрана', campDir.KeyW.depth > 0.4 && campDir.KeyW.depth > Math.abs(campDir.KeyW.sx) * 2, campDirStr);
+  check('Хамкелекон: D бежит вправо по экрану', campDir.KeyD.sx > 0.4 && campDir.KeyD.sx > Math.abs(campDir.KeyD.depth) * 2, campDirStr);
+  check('Хамкелекон: S бежит вниз экрана', campDir.KeyS.depth < -0.4 && -campDir.KeyS.depth > Math.abs(campDir.KeyS.sx) * 2, campDirStr);
+  check('Хамкелекон: A бежит влево по экрану', campDir.KeyA.sx < -0.4 && -campDir.KeyA.sx > Math.abs(campDir.KeyA.depth) * 2, campDirStr);
+  await page.evaluate(() => {
+    Bomba.Camp.debug.teleportPlayer(2.2, 1.6);
+    Bomba.Camp.state.orbit.yaw = 0;
+  });
+  await sleep(180);
 
   // берем на руки
   await page.click('#btn-pick');

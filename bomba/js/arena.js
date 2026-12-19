@@ -307,7 +307,7 @@ const Arena = (() => {
     ix /= len; iy /= len;
     const yaw = ren.cam.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
-    const rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
     moveChar(p, fx * iy + rx * ix, fz * iy + rz * ix, p.speed * mag, dt);
   }
 

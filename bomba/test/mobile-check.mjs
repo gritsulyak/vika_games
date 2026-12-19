@@ -109,7 +109,10 @@ for (const vp of [
 
     // палец-джойстик: тянем вверх от центра поля
     const cx = arenaBox.x + arenaBox.w / 2, cy = arenaBox.y + arenaBox.h * 0.72;
-    const p0 = await page.evaluate(() => ({ x: Bomba.Arena.state.chars[0].x, z: Bomba.Arena.state.chars[0].z }));
+    const p0 = await page.evaluate(() => {
+      const s = Bomba.Arena.state;
+      return { x: s.chars[0].x, z: s.chars[0].z, yaw: s.ren.cam.yaw };
+    });
     const dragP = drag(client, cx, cy, cx, cy - 58);
     await sleep(120);
     const stickOn = await page.$eval('.arena-wrap .touch-stick', el => el.classList.contains('on'));
@@ -118,6 +121,13 @@ for (const vp of [
     check(`${vp.name}: джойстик появляется под пальцем`, stickOn);
     check(`${vp.name}: палец двигает героя`, Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.4,
       `Δ=${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2)}`);
+    {
+      const dx = p1.x - p0.x, dz = p1.z - p0.z;
+      const sx = dx * Math.cos(p0.yaw) - dz * Math.sin(p0.yaw);
+      const depth = dx * Math.sin(p0.yaw) + dz * Math.cos(p0.yaw);
+      check(`${vp.name}: палец вверх — герой бежит вверх экрана`, depth > 0.4 && depth > Math.abs(sx) * 2,
+        `sx=${sx.toFixed(2)} depth=${depth.toFixed(2)}`);
+    }
 
     // два пальца — камера
     const yaw0 = await page.evaluate(() => Bomba.Arena.state.orbit.yaw);
@@ -177,11 +187,21 @@ for (const vp of [
     check(`${vp.name}: уголёк кормит по тачу и списывает 10 🍬`, fed.h > h0 && fed.f === 90 && fed.st === 'held', JSON.stringify({ h0, ...fed }));
 
     // движение с Огоньком на руках
-    const c0 = await page.evaluate(() => ({ x: Bomba.Camp.state.player.x, z: Bomba.Camp.state.player.z }));
+    const c0 = await page.evaluate(() => {
+      const s = Bomba.Camp.state;
+      return { x: s.player.x, z: s.player.z, yaw: s.ren.cam.yaw };
+    });
     await drag(client, campBox.x + campBox.w * 0.5, campBox.y + campBox.h * 0.72, campBox.x + campBox.w * 0.5 + 50, campBox.y + campBox.h * 0.72, 300);
     const c1 = await page.evaluate(() => ({ x: Bomba.Camp.state.player.x, z: Bomba.Camp.state.player.z, st: Bomba.Camp.state.pet.state }));
     check(`${vp.name}: палец двигает героя в Хамкелеконе`, Math.hypot(c1.x - c0.x, c1.z - c0.z) > 0.4 && c1.st === 'held',
       `Δ=${Math.hypot(c1.x - c0.x, c1.z - c0.z).toFixed(2)}`);
+    {
+      const dx = c1.x - c0.x, dz = c1.z - c0.z;
+      const sx = dx * Math.cos(c0.yaw) - dz * Math.sin(c0.yaw);
+      const depth = dx * Math.sin(c0.yaw) + dz * Math.cos(c0.yaw);
+      check(`${vp.name}: палец вправо — герой бежит вправо по экрану`, sx > 0.4 && sx > Math.abs(depth) * 2,
+        `sx=${sx.toFixed(2)} depth=${depth.toFixed(2)}`);
+    }
     // отпускаем
     await page.tap('#camp-touch-pick');
     await sleep(140);
