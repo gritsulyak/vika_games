@@ -135,18 +135,58 @@ for (const vp of [
     const yaw1 = await page.evaluate(() => Bomba.Arena.state.orbit.yaw);
     check(`${vp.name}: двумя пальцами вращается камера`, Math.abs(yaw1 - yaw0) > 0.05, `Δyaw=${(yaw1 - yaw0).toFixed(2)}`);
 
-    // кнопка ПЕРЕДАТЬ: ставим бота рядом
+    // кнопка ПЕРЕДАТЬ: неактивна и не подсвечена, пока рядом никого нет
+    await page.evaluate(() => {
+      const s = Bomba.Arena.state, p = s.chars[0];
+      p.x = 0; p.z = 0;
+      s.chars[1].x = -10; s.chars[1].z = 0;
+      s.chars[2].x = 10; s.chars[2].z = 10;
+      s.chars[3].x = 10; s.chars[3].z = -10;
+      Bomba.Arena.debug.setHolder(0);
+      Bomba.Arena.debug.setFuse(9);
+      s.passCd = 0;
+    });
+    await sleep(110);
+    const farPass = await page.evaluate(() => {
+      const b = document.getElementById('arena-pass');
+      return { disabled: b.disabled, ready: b.classList.contains('ready') };
+    });
+    check(`${vp.name}: ПЕРЕДАТЬ неактивна без игрока рядом`, farPass.disabled && !farPass.ready, JSON.stringify(farPass));
+    await page.evaluate(() => document.getElementById('arena-pass').click());
+    await sleep(60);
+    check(`${vp.name}: неактивная ПЕРЕДАТЬ не передаёт бомбу`, await page.evaluate(() => Bomba.Arena.state.holder === 0));
+
+    // ставим бота рядом: кнопка активна и подсвечена
     await page.evaluate(() => {
       const s = Bomba.Arena.state, p = s.chars[0], b = s.chars[1];
       p.x = 0; p.z = 0; b.x = 1.4; b.z = 0;
+      s.chars[2].x = 12; s.chars[2].z = 12;
+      s.chars[3].x = 12; s.chars[3].z = -12;
       Bomba.Arena.debug.setHolder(0);
-      Bomba.Arena.debug.setFuse(6);
+      Bomba.Arena.debug.setFuse(9);
       s.passCd = 0;
     });
-    await sleep(60);
+    await sleep(90);
+    const nearPass = await page.evaluate(() => {
+      const b = document.getElementById('arena-pass');
+      return {
+        disabled: b.disabled, ready: b.classList.contains('ready'),
+        anim: getComputedStyle(b).animationName,
+        tip: document.getElementById('arena-tip').textContent
+      };
+    });
+    check(`${vp.name}: ПЕРЕДАТЬ активна и подсвечена с игроком рядом`,
+      !nearPass.disabled && nearPass.ready && /pass-ready/.test(nearPass.anim), JSON.stringify(nearPass));
+    check(`${vp.name}: подсказка сообщает, что игрок рядом`, /рядом/.test(nearPass.tip), nearPass.tip);
+    if (vp.name === '390x844' && SHOT) await page.screenshot({ path: path.join(SHOTS, 'm-arena-ready.png') });
     await page.tap('#arena-pass');
     await sleep(140);
-    check(`${vp.name}: кнопка ПЕРЕДАТЬ работает по тапу`, await page.evaluate(() => Bomba.Arena.state.holder === 1));
+    const afterPass = await page.evaluate(() => ({
+      holder: Bomba.Arena.state.holder,
+      ready: document.getElementById('arena-pass').classList.contains('ready'),
+      disabled: document.getElementById('arena-pass').disabled
+    }));
+    check(`${vp.name}: кнопка ПЕРЕДАТЬ работает по тапу`, afterPass.holder === 1 && !afterPass.ready && afterPass.disabled, JSON.stringify(afterPass));
     if (vp.name === '390x844' && SHOT) await page.screenshot({ path: path.join(SHOTS, 'm-arena.png') });
 
     // Хамкелекон

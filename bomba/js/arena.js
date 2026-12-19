@@ -4,6 +4,7 @@ const Arena = (() => {
   const BOUNDARY = 16.1;
   const FUSE_TIME = 10;
   const MAX_FUSE = 10;
+  const SPEED_BOOST = 1.1; // с бомбой в руках бежишь на 10% быстрее
 
   const THEMES = {
     meadow: {
@@ -42,6 +43,7 @@ const Arena = (() => {
     active: false, raf: null, last: 0,
     phase: 'idle', countdown: 0, countShown: -1, goFx: 0,
     fuse: MAX_FUSE, holder: -1, passCd: 0, bombFly: null, noPassBack: { idx: -1, t: 0 },
+    passTarget: null, ready: false,
     chars: [], particles: [], rings: [], shake: 0, boomT: 0, rewarded: false,
     lastResult: null, lastTenth: -1, lastNoTarget: 0,
     camTarget: [0, 1.2, 0], keys: new Set()
@@ -103,6 +105,8 @@ const Arena = (() => {
     A.passCd = 0;
     A.bombFly = null;
     A.noPassBack = { idx: -1, t: 0 };
+    A.passTarget = null;
+    A.ready = false;
     A.particles.length = 0;
     A.rings.length = 0;
     A.shake = 0;
@@ -124,6 +128,8 @@ const Arena = (() => {
     $('arena-tip').textContent = 'Приготовься! Бомба появится у одного из игроков.';
     $('arena-pass').disabled = true;
     $('arena-pass-side').disabled = true;
+    $('arena-pass').classList.remove('ready');
+    $('arena-pass-side').classList.remove('ready');
     updatePlayersList();
   }
 
@@ -168,6 +174,15 @@ const Arena = (() => {
     }
   }
 
+  function passInfo() {
+    if (A.phase !== 'play' || A.holder !== 0) return { target: null, ready: false };
+    const p = A.chars[0];
+    if (!p || p.dead) return { target: null, ready: false };
+    const t = nearestOther(p, false);
+    if (!t || t.dead || dist2d(p, t) > PASS_RANGE) return { target: null, ready: false };
+    return { target: t, ready: A.passCd <= 0 };
+  }
+
   function updateHud(force) {
     if (!A.chars.length) return;
     const h = A.chars[A.holder];
@@ -183,9 +198,16 @@ const Arena = (() => {
     const danger = A.phase === 'play' && A.holder === 0 && t < 3;
     $('bomb-card').classList.toggle('danger', danger);
     stage.classList.toggle('danger', danger);
-    const canPass = A.phase === 'play' && A.holder === 0 && A.passCd <= 0;
+    const info = passInfo();
+    const changed = info.target !== A.passTarget || info.ready !== A.ready;
+    A.passTarget = info.target;
+    A.ready = info.ready;
+    const canPass = info.ready;
     $('arena-pass').disabled = !canPass;
     $('arena-pass-side').disabled = !canPass;
+    $('arena-pass').classList.toggle('ready', canPass);
+    $('arena-pass-side').classList.toggle('ready', canPass);
+    if (changed && A.phase === 'play' && A.holder === 0) updateTip();
   }
 
   function updateTip() {
@@ -198,7 +220,9 @@ const Arena = (() => {
       return;
     }
     if (A.holder === 0) {
-      $('arena-tip').textContent = 'Ты держишь бомбу! Подбеги к игроку и нажми «Передать».';
+      $('arena-tip').textContent = (A.ready && A.passTarget)
+        ? `${A.passTarget.name} рядом — жми «Передать»!`
+        : 'Ты держишь бомбу! Подбеги к игроку и нажми «Передать».';
     } else if (A.holder > 0) {
       $('arena-tip').textContent = `Бомба у ${A.chars[A.holder].name}. Беги и не подпускай его!`;
     }
@@ -308,7 +332,8 @@ const Arena = (() => {
     const yaw = ren.cam.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    moveChar(p, fx * iy + rx * ix, fz * iy + rz * ix, p.speed * mag, dt);
+    const speedMul = A.holder === 0 ? SPEED_BOOST : 1;
+    moveChar(p, fx * iy + rx * ix, fz * iy + rz * ix, p.speed * mag * speedMul, dt);
   }
 
   function updateBots(dt) {
@@ -326,7 +351,7 @@ const Arena = (() => {
         if (d <= PASS_RANGE * 0.92 && b.passTimer <= 0) {
           if (tryPass(b.idx, target.idx)) continue;
         }
-        moveChar(b, dx, dz, b.speed * (A.fuse < 3 ? 1.08 : 1), dt);
+        moveChar(b, dx, dz, b.speed * (A.fuse < 3 ? 1.08 : 1) * SPEED_BOOST, dt);
       } else {
         let dx = b.x - holder.x, dz = b.z - holder.z;
         const d = Math.hypot(dx, dz) || 1;
@@ -409,8 +434,12 @@ const Arena = (() => {
     setTimeout(() => flashEl.classList.remove('on'), 480);
     stage.classList.remove('danger');
     $('bomb-card').classList.remove('danger');
+    A.passTarget = null;
+    A.ready = false;
     $('arena-pass').disabled = true;
     $('arena-pass-side').disabled = true;
+    $('arena-pass').classList.remove('ready');
+    $('arena-pass-side').classList.remove('ready');
     const won = !loser.isPlayer;
     A.lastResult = { won, loserName: loser.name };
     if (won) {
@@ -648,6 +677,9 @@ const Arena = (() => {
       if (ch.isPlayer) ren.ring(ch.x, ch.z, 1.0, 'rgba(250,204,21,.9)', 3, 0.08);
       if (ch.idx === A.holder && A.phase === 'play') {
         ren.ring(ch.x, ch.z, 1.25, 'rgba(239,68,68,.85)', 4, 0.09);
+      }
+      if (A.phase === 'play' && A.ready && A.passTarget && ch.idx === A.passTarget.idx) {
+        ren.ring(ch.x, ch.z, 1.34 + Math.sin(t * 9) * 0.1, 'rgba(74,222,128,.95)', 4, 0.1);
       }
       Char3D.draw(ren, {
         x: ch.x, y: 0, z: ch.z, yaw: ch.yaw, scale: 1,

@@ -127,23 +127,122 @@ try {
   await page.evaluate(() => { Bomba.Arena.state.orbit.yaw = 0; });
   await sleep(100);
 
-  // пас: ставим игрока и бота рядом
+  // кнопка «Передать»: неактивна, пока рядом никого нет
   await page.evaluate(() => {
-    const A = Bomba.Arena.state;
-    const p = A.chars[0], b = A.chars[1];
+    const A = Bomba.Arena.state, p = A.chars[0];
+    p.x = 0; p.z = 0;
+    A.chars[1].x = -10; A.chars[1].z = 0;
+    A.chars[2].x = 10; A.chars[2].z = 10;
+    A.chars[3].x = 10; A.chars[3].z = -10;
+    Bomba.Arena.debug.setHolder(0);
+    Bomba.Arena.debug.setFuse(9);
+    A.passCd = 0;
+  });
+  await sleep(130);
+  const farPass = await page.evaluate(() => {
+    const side = document.getElementById('arena-pass-side');
+    const touch = document.getElementById('arena-pass');
+    return {
+      sideDisabled: side.disabled, touchDisabled: touch.disabled,
+      sideReady: side.classList.contains('ready'), touchReady: touch.classList.contains('ready'),
+      tip: document.getElementById('arena-tip').textContent
+    };
+  });
+  check('кнопка «Передать» неактивна без игрока рядом', farPass.sideDisabled && farPass.touchDisabled, JSON.stringify(farPass));
+  check('кнопка «Передать» не подсвечена без игрока рядом', !farPass.sideReady && !farPass.touchReady, JSON.stringify(farPass));
+  await page.evaluate(() => document.getElementById('arena-pass-side').click());
+  await sleep(70);
+  check('неактивная кнопка не передаёт бомбу', await page.evaluate(() => Bomba.Arena.state.holder === 0));
+
+  // кнопка «Передать»: активна и подсвечена, когда игрок рядом
+  await page.evaluate(() => {
+    const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];
+    p.x = 0; p.z = 0; b.x = 1.5; b.z = 0;
+    A.chars[2].x = 12; A.chars[2].z = 12;
+    A.chars[3].x = 12; A.chars[3].z = -12;
+    Bomba.Arena.debug.setHolder(0);
+    Bomba.Arena.debug.setFuse(9);
+    A.passCd = 0;
+  });
+  await sleep(80);
+  const nearPass = await page.evaluate(() => {
+    const side = document.getElementById('arena-pass-side');
+    const touch = document.getElementById('arena-pass');
+    return {
+      sideDisabled: side.disabled, touchDisabled: touch.disabled,
+      sideReady: side.classList.contains('ready'), touchReady: touch.classList.contains('ready'),
+      sideAnim: getComputedStyle(side).animationName,
+      tip: document.getElementById('arena-tip').textContent
+    };
+  });
+  check('кнопка «Передать» активна, когда игрок рядом', !nearPass.sideDisabled && !nearPass.touchDisabled, JSON.stringify(nearPass));
+  check('кнопка «Передать» подсвечена, когда игрок рядом',
+    nearPass.sideReady && nearPass.touchReady && /side-ready/.test(nearPass.sideAnim), JSON.stringify(nearPass));
+  check('подсказка сообщает, что игрок рядом', /рядом/.test(nearPass.tip), nearPass.tip);
+  await shot('04b-arena-ready');
+  await page.click('#arena-pass-side');
+  await sleep(120);
+  const passed = await page.evaluate(() => ({
+    holder: Bomba.Arena.state.holder, fuse: Bomba.Arena.state.fuse,
+    sideReady: document.getElementById('arena-pass-side').classList.contains('ready')
+  }));
+  check('передача бомбы кнопкой «Передать»', passed.holder === 1 && !passed.sideReady, JSON.stringify(passed));
+
+  // передача по пробелу, таймер не сбрасывается
+  await page.evaluate(() => {
+    const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];
     p.x = 0; p.z = 0; b.x = 1.5; b.z = 0;
     Bomba.Arena.debug.setHolder(0);
     Bomba.Arena.debug.setFuse(5);
+    A.passCd = 0;
   });
-  await sleep(60);
+  await sleep(70);
   await page.keyboard.press('Space');
-  await sleep(120);
-  const passed = await page.evaluate(() => ({ holder: Bomba.Arena.state.holder, fuse: Bomba.Arena.state.fuse }));
-  check('передача бомбы по пробелу', passed.holder === 1, JSON.stringify(passed));
-  check('таймер не сбрасывается при передаче', passed.fuse < 5, 'fuse=' + passed.fuse.toFixed(2));
+  await sleep(110);
+  const spacePass = await page.evaluate(() => ({ holder: Bomba.Arena.state.holder, fuse: Bomba.Arena.state.fuse }));
+  check('передача бомбы по пробелу', spacePass.holder === 1, JSON.stringify(spacePass));
+  check('таймер не сбрасывается при передаче', spacePass.fuse < 5, 'fuse=' + spacePass.fuse.toFixed(2));
 
-  // победа: бомба у бота, взрываем
+  // с бомбой скорость выше на 10%
+  const measureSpeed = async withBomb => {
+    await page.evaluate(withBomb => {
+      const A = Bomba.Arena.state, p = A.chars[0];
+      p.x = 0; p.z = 7.5; p.dead = false;
+      A.chars[1].x = -12; A.chars[1].z = -12;
+      A.chars[2].x = 12; A.chars[2].z = 12;
+      A.chars[3].x = 12; A.chars[3].z = -12;
+      A.orbit.yaw = 0;
+      A.camTarget = [0, 1.15, 7.5];
+      A.passCd = 1;
+      A.bombFly = null;
+      A.fuse = 9.5;
+      A.lastTenth = -1;
+      Bomba.Arena.debug.setHolder(withBomb ? 0 : 1);
+    }, withBomb);
+    await sleep(140);
+    const p0 = await page.evaluate(() => ({ x: Bomba.Arena.state.chars[0].x, z: Bomba.Arena.state.chars[0].z }));
+    await page.keyboard.down('KeyW');
+    await sleep(600);
+    await page.keyboard.up('KeyW');
+    await sleep(40);
+    const p1 = await page.evaluate(() => ({ x: Bomba.Arena.state.chars[0].x, z: Bomba.Arena.state.chars[0].z }));
+    return Math.hypot(p1.x - p0.x, p1.z - p0.z);
+  };
+  const without = [], withB = [];
+  for (let i = 0; i < 2; i++) {
+    without.push(await measureSpeed(false));
+    withB.push(await measureSpeed(true));
+  }
+  const avgWithout = without.reduce((a, b) => a + b, 0) / without.length;
+  const avgWith = withB.reduce((a, b) => a + b, 0) / withB.length;
+  const speedRatio = avgWith / avgWithout;
+  check('с бомбой игрок бежит примерно на 10% быстрее', speedRatio > 1.06 && speedRatio < 1.15,
+    `без=${avgWithout.toFixed(2)} с=${avgWith.toFixed(2)} ×${speedRatio.toFixed(3)}`);
+
+  // победа: бомба у бота рядом с игроком, взрываем
   await page.evaluate(() => {
+    const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];
+    p.x = 0; p.z = 0; b.x = 1.5; b.z = 0; b.dead = false;
     Bomba.Arena.debug.setHolder(1);
     Bomba.Arena.debug.setFuse(0.05);
   });

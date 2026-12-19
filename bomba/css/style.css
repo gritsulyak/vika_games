@@ -522,9 +522,30 @@ button { font-family: inherit; }
 }
 .arena-touch .pass-btn:disabled { filter: grayscale(.7) brightness(.8); }
 .arena-touch .pass-btn:not(:disabled) { animation: pass-pulse 1s ease-in-out infinite; }
+.arena-touch .pass-btn.ready {
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+  color: #3b1d02;
+  border-color: #fff;
+  animation: pass-ready .55s ease-in-out infinite alternate;
+}
 @keyframes pass-pulse {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.06); }
+}
+@keyframes pass-ready {
+  from { transform: scale(1); box-shadow: 0 6px 0 #b45309, 0 0 0 4px rgba(253, 224, 71, .30), 0 0 20px 4px rgba(250, 204, 21, .55); }
+  to { transform: scale(1.07); box-shadow: 0 6px 0 #b45309, 0 0 0 9px rgba(253, 224, 71, .18), 0 0 34px 12px rgba(250, 204, 21, .9); }
+}
+#arena-pass-side.ready {
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+  color: #3b1d02;
+  text-shadow: none;
+  box-shadow: 0 5px 0 #b45309, 0 0 0 4px rgba(253, 224, 71, .22), 0 0 22px rgba(250, 204, 21, .7);
+  animation: side-ready .6s ease-in-out infinite alternate;
+}
+@keyframes side-ready {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.12); }
 }
 .players { display: flex; flex-direction: column; gap: 6px; }
 .player-row {
