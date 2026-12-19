@@ -1,4 +1,4 @@
-/* Проверка новой сцены приюта по пикселям: интерьеры, срез стен, карточка статуса.
+/* Проверка новой сцены приюта по пикселям: интерьеры, срез стен, панель статуса.
    Точки проверяются через проекцию мировых координат на экран. */
 import puppeteer from 'puppeteer-core';
 import http from 'node:http';
@@ -107,27 +107,46 @@ const shoes = await nearAt(9.08, 0.64, -23.8, '(r,g,b)=>r>215 && g>150 && g<225 
 check('в магазине: золотые ботиночки на полке видны', shoes.vis && shoes.frac > 0.05, JSON.stringify(shoes));
 await page.screenshot({ path: path.join(SHOTS, 'kids-inside-shop.png') });
 
-// 5) карточка статуса: берём ребёнка, ищем белую карточку и кнопки
+// 5) статус ребёнка: панель под игровым полем, показатели и кнопки, можно скрыть
 await page.evaluate(() => { Core._kids.adopt(Core._kids.S().pool[0].id); });
 await sleep(900);
-const card = await nearCount('#kids-canvas', '(r,g,b)=>r>245 && g>245 && b>245', 5);
-check('карточка статуса над ребёнком (белый фон) рисуется', card.frac > 0.01, JSON.stringify(card));
-const hits = await page.evaluate(() => Core._kids.uiHits().length);
-check('кнопки похвалы/наказания активны', hits === 2, `hits=${hits}`);
-const praiseBtn = await page.evaluate(() => {
-  const b = Core._kids.uiHits().find(h => h.do === 'praise');
-  if (!b) return null;
+const statusPanel = await page.evaluate(() => {
+  const panel = document.getElementById('kids-status');
   const cv = document.getElementById('kids-canvas');
-  const ctx = cv.getContext('2d');
-  let green = 0;
-  for (const fx of [0.12, 0.3, 0.7, 0.88]) {
-    const d = ctx.getImageData(Math.floor(b.x + b.w * fx), Math.floor(b.y + b.h * 0.5), 1, 1).data;
-    if (d[1] > 140 && d[1] > d[0] + 40 && d[1] > d[2] + 20) green++;
-  }
-  return { green };
+  const pr = panel.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+  const praise = document.getElementById('kids-praise');
+  const scold = document.getElementById('kids-scold');
+  const pc = getComputedStyle(praise).backgroundColor.match(/\d+/g).map(Number);
+  const sc = getComputedStyle(scold).backgroundColor.match(/\d+/g).map(Number);
+  return {
+    visible: getComputedStyle(panel).display !== 'none' && pr.height > 0,
+    below: pr.top >= cr.bottom - 1,
+    bg: getComputedStyle(panel).backgroundColor,
+    title: document.getElementById('kids-status-title').textContent,
+    where: document.getElementById('kids-status-where').textContent,
+    fields: panel.querySelectorAll('.ks-field').length,
+    values: [...panel.querySelectorAll('.ks-field b')].map(b => b.textContent),
+    praiseGreen: pc[1] > 140 && pc[1] > pc[0] + 40 && pc[1] > pc[2] + 20,
+    scoldRed: sc[0] > 180 && sc[0] > sc[1] + 80 && sc[0] > sc[2] + 80,
+    rectTop: Math.round(pr.top), canvasBottom: Math.round(cr.bottom)
+  };
 });
-check('кнопка «Похвалить» зелёная', praiseBtn && praiseBtn.green >= 2, JSON.stringify(praiseBtn));
-await page.screenshot({ path: path.join(SHOTS, 'kids-status-card.png') });
+check('панель статуса рисуется под игровым полем (не поверх canvas)',
+  statusPanel.visible && statusPanel.below && statusPanel.fields === 4 && statusPanel.values.every(v => v !== ''),
+  JSON.stringify(statusPanel));
+check('в панели статуса есть кнопки «Похвалить» (зелёная) и «Наказать» (красная)',
+  statusPanel.praiseGreen && statusPanel.scoldRed && statusPanel.title.length > 0 && statusPanel.where.includes('Одето'));
+await page.evaluate(() => document.getElementById('kids-status-toggle').click());
+await sleep(120);
+const collapsed = await page.evaluate(() => ({
+  body: getComputedStyle(document.getElementById('kids-status-body')).display,
+  collapsed: document.getElementById('kids-status').classList.contains('collapsed')
+}));
+check('статус ребёнка сворачивается кнопкой (данные скрываются)',
+  collapsed.body === 'none' && collapsed.collapsed);
+await page.evaluate(() => document.getElementById('kids-status-toggle').click());
+await sleep(120);
+await page.screenshot({ path: path.join(SHOTS, 'kids-status-card.png'), fullPage: true });
 
 // 6) площадка приюта: ковёр виден, дети на месте
 await page.evaluate(() => { const p = Core._kids.player(); p.x = -18; p.z = 8; });

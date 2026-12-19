@@ -208,24 +208,75 @@ try {
   const homeAfterTap = await page.evaluate(() => Core._kids.S().home.length);
   check('приют mobile: тап по ребёнку забирает его', homeAfterTap === 1, `home=${homeAfterTap}`);
 
-  // карточка статуса и её кнопки не прячутся под экранным d-pad
-  const praise = await page.evaluate(() => {
-    const b = Core._kids.uiHits().find(h => h.do === 'praise');
-    if (!b) return null;
+  // статус ребёнка — панель под игровым полем, не перекрывает canvas
+  const statusM = await page.evaluate(() => {
+    const panel = document.getElementById('kids-status');
+    const body = document.getElementById('kids-status-body');
     const cv = document.getElementById('kids-canvas');
-    const r = cv.getBoundingClientRect();
-    const x = r.left + (b.x + b.w / 2) * r.width / cv.width;
-    const y = r.top + (b.y + b.h / 2) * r.height / cv.height;
-    const topEl = document.elementFromPoint(x, y);
-    return { x, y, hit: topEl ? (topEl.id || topEl.tagName) : null };
+    const pr = panel.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+    const hd = panel.querySelector('.ks-head').getBoundingClientRect();
+    return {
+      visible: getComputedStyle(panel).display !== 'none' && pr.height > 0,
+      below: pr.top >= cr.bottom - 1,
+      headerInView: hd.bottom <= innerHeight,
+      bodyVisible: getComputedStyle(body).display !== 'none',
+      fields: panel.querySelectorAll('.ks-field').length,
+      buttons: panel.querySelectorAll('.ks-actions .btn').length,
+      title: document.getElementById('kids-status-title').textContent,
+      rectTop: pr.top, canvasBottom: cr.bottom
+    };
   });
-  check('приют mobile: кнопка «Похвалить» на карточке не перекрыта d-pad',
-    praise && praise.hit === 'kids-canvas', JSON.stringify(praise));
-  if (praise && praise.hit === 'kids-canvas') await page.touchscreen.tap(praise.x, praise.y);
+  check('приют mobile: статус перенесён под игровое поле (не перекрывает canvas)',
+    statusM.visible && statusM.below && statusM.fields === 4 && statusM.buttons === 2,
+    JSON.stringify(statusM));
+  check('приют mobile: шапка статуса и кнопка скрытия видны без скролла', statusM.headerInView && statusM.bodyVisible);
+
+  // сворачиваем статус тапом — поле остаётся видимым, данные скрыты
+  const cvBeforeToggle = await rect('#kids-canvas');
+  const togC = await center('#kids-status-toggle');
+  await page.touchscreen.tap(togC.x, togC.y);
+  await sleep(120);
+  const collapsedM = await page.evaluate(() => {
+    const panel = document.getElementById('kids-status');
+    const body = document.getElementById('kids-status-body');
+    return {
+      bodyDisplay: getComputedStyle(body).display,
+      collapsed: panel.classList.contains('collapsed'),
+      label: document.getElementById('kids-status-toggle').textContent
+    };
+  });
+  const cvAfterToggle = await rect('#kids-canvas');
+  check('приют mobile: статус скрывается кнопкой на панели',
+    collapsedM.bodyDisplay === 'none' && collapsedM.collapsed && collapsedM.label.includes('Показать'), JSON.stringify(collapsedM));
+  check('приют mobile: после скрытия статуса игровое поле не изменилось',
+    Math.abs(cvAfterToggle.w - cvBeforeToggle.w) < 1 && Math.abs(cvAfterToggle.h - cvBeforeToggle.h) < 1);
+
+  // показываем обратно
+  await page.touchscreen.tap(togC.x, togC.y);
+  await sleep(120);
+  check('приют mobile: статус можно показать обратно',
+    await page.$eval('#kids-status-body', el => getComputedStyle(el).display !== 'none'));
+
+  // кнопка «Похвалить» в панели статуса работает тапом
+  const praisePt = await page.evaluate(() => {
+    const b = document.getElementById('kids-praise');
+    let r = b.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) {
+      b.scrollIntoView({ block: 'center' });
+      r = b.getBoundingClientRect();
+    }
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const el = document.elementFromPoint(x, y);
+    return { x, y, hit: el ? (el.id || el.tagName) : null };
+  });
+  check('приют mobile: кнопка «Похвалить» доступна для тапа', praisePt.hit === 'kids-praise', JSON.stringify(praisePt));
+  if (praisePt.hit === 'kids-praise') await page.touchscreen.tap(praisePt.x, praisePt.y);
   await sleep(200);
   const obeyAfterPraise = await page.evaluate(() => Core._kids.S().home[0].obey);
-  check('приют mobile: тап по «Похвалить» на карточке работает', obeyAfterPraise >= 59 && obeyAfterPraise < 70, `obey=${obeyAfterPraise}`);
+  check('приют mobile: тап по «Похвалить» работает', obeyAfterPraise >= 59 && obeyAfterPraise < 70, `obey=${obeyAfterPraise}`);
 
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(120);
   await page.screenshot({ path: path.join(SHOTS, 'mobile-kids.png') });
 
   /* ================= ЛЕСТНИЦЫ ================= */

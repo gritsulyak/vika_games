@@ -280,7 +280,9 @@ try {
   await page.click('#screen-hub [data-go="kids"]');
   await sleep(600);
   check('режим Приюта активен', await page.$eval('#screen-kids', el => el.classList.contains('active')));
-  check('нижней панели больше нет', await page.$('.kids-layout') === null && await page.$('#kid-panel') === null);
+  check('старой нижней панели .kids-layout нет', await page.$('.kids-layout') === null && await page.$('#kid-panel') === null);
+  check('панель статуса скрыта, пока нет ребёнка',
+    await page.$eval('#kids-status', el => getComputedStyle(el).display === 'none'));
   // забираем первого ребёнка кликом по нему в 3D-мире (площадка приюта)
   const poolPt = await page.evaluate(() => {
     const K = Core._kids;
@@ -296,19 +298,40 @@ try {
   await sleep(300);
   const homeLen = await page.evaluate(() => Core._kids.S().home.length);
   check('клик по ребёнку в 3D забирает его бесплатно', homeLen === 1, `home=${homeLen}`);
-  // похвала — кнопка на карточке статуса над головой
-  const praisePt = await page.evaluate(() => {
-    const b = Core._kids.uiHits().find(h => h.do === 'praise');
-    if (!b) return null;
+  // статус ребёнка — панель под игровым полем, её можно свернуть/развернуть
+  const statusInfo = await page.evaluate(() => {
+    const panel = document.getElementById('kids-status');
     const cv = document.getElementById('kids-canvas');
-    const r = cv.getBoundingClientRect();
-    return { x: r.left + (b.x + b.w / 2) * r.width / cv.width, y: r.top + (b.y + b.h / 2) * r.height / cv.height };
+    const pr = panel.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+    return {
+      visible: getComputedStyle(panel).display !== 'none' && pr.height > 0,
+      below: pr.top >= cr.bottom - 1,
+      fields: panel.querySelectorAll('.ks-field').length,
+      buttons: panel.querySelectorAll('.ks-actions .btn').length,
+      title: document.getElementById('kids-status-title').textContent,
+      where: document.getElementById('kids-status-where').textContent
+    };
   });
-  check('карточка статуса с кнопками рисуется в 3D', praisePt !== null);
-  if (praisePt) await page.mouse.click(praisePt.x, praisePt.y);
+  check('панель статуса с 4 показателями и 2 кнопками под игровым полем',
+    statusInfo.visible && statusInfo.below && statusInfo.fields === 4 && statusInfo.buttons === 2 && statusInfo.where.includes('Одето'),
+    JSON.stringify(statusInfo));
+  await page.click('#kids-status-toggle');
+  await sleep(100);
+  const collapsed = await page.$eval('#kids-status', el => ({
+    body: getComputedStyle(el.querySelector('#kids-status-body')).display,
+    collapsed: el.classList.contains('collapsed'),
+    label: el.querySelector('#kids-status-toggle').textContent
+  }));
+  check('статус ребёнка можно скрыть кнопкой',
+    collapsed.body === 'none' && collapsed.collapsed && collapsed.label.includes('Показать'), JSON.stringify(collapsed));
+  await page.click('#kids-status-toggle');
+  await sleep(100);
+  check('статус ребёнка можно показать обратно',
+    await page.$eval('#kids-status-body', el => getComputedStyle(el).display !== 'none'));
+  await page.click('#kids-praise');
   await sleep(150);
   const obey = await page.evaluate(() => Core._kids.S().home[0].obey);
-  check('кнопка «Похвалить» на карточке работает (+10)', obey === 60, `obey=${obey}`);
+  check('кнопка «Похвалить» в панели статуса работает (+10)', obey === 60, `obey=${obey}`);
   // ребёнок появился в 3D и идёт за героем
   await sleep(700);
   const kidPos = await page.evaluate(() => {

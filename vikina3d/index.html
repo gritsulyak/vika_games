@@ -137,8 +137,28 @@
         </div>
       </div>
     </div>
-    <p class="hint hint-desktop">WASD — ходить (вперёд = от камеры), мышь — камера, колесо — зум. Клик по ребёнку — выбрать, Tab — следующий; его статус — карточка над головой. Все действия — в 3D: заходи в дома и кликай по предметам — душ и ящик с игрушками дома, столы с едой в бургерной, вешалка и полки в магазине. Дети приюта ждут на ковровой площадке — кликни, чтобы забрать. Ночью воры крадут непослушных детей (послушность ниже 30) — хвали их, чтобы спать спокойно.</p>
-    <p class="hint hint-touch">Стрелки слева внизу — ходить, кнопки сверху — перейти к дому, магазину или бургерной. Тап по ребёнку — выбрать или забрать, тап по земле — идти, перетаскивание пальцем — камера. Кнопки на карточке ребёнка — похвалить или наказать. Заходи в дома и нажимай на предметы: душ, игрушки, еду, одежду.</p>
+    <div id="kids-status" class="kids-status" style="display:none">
+      <div class="ks-head">
+        <strong id="kids-status-title" class="ks-title">Ребёнок</strong>
+        <button type="button" id="kids-status-toggle" class="btn small" aria-expanded="true">Скрыть статус ▴</button>
+      </div>
+      <div id="kids-status-body" class="ks-body">
+        <div id="kids-status-where" class="ks-where"></div>
+        <div class="ks-fields">
+          <div class="ks-field" data-field="hunger"><span>Сытость</span><div class="ks-bar"><i></i></div><b>0</b></div>
+          <div class="ks-field" data-field="clean"><span>Чистота</span><div class="ks-bar"><i></i></div><b>0</b></div>
+          <div class="ks-field" data-field="happy"><span>Настроение</span><div class="ks-bar"><i></i></div><b>0</b></div>
+          <div class="ks-field" data-field="obey"><span>Послушность</span><div class="ks-bar"><i></i></div><b>0</b></div>
+        </div>
+        <div id="kids-status-warn" class="warn ks-warn"></div>
+        <div class="ks-actions">
+          <button type="button" id="kids-praise" class="btn">👍 Похвалить</button>
+          <button type="button" id="kids-scold" class="btn danger">👎 Наказать</button>
+        </div>
+      </div>
+    </div>
+    <p class="hint hint-desktop">WASD — ходить (вперёд = от камеры), мышь — камера, колесо — зум. Клик по ребёнку — выбрать, Tab — следующий; его статус — в сворачиваемой панели под игровым полем. Все действия — в 3D: заходи в дома и кликай по предметам — душ и ящик с игрушками дома, столы с едой в бургерной, вешалка и полки в магазине. Дети приюта ждут на ковровой площадке — кликни, чтобы забрать. Ночью воры крадут непослушных детей (послушность ниже 30) — хвали их, чтобы спать спокойно.</p>
+    <p class="hint hint-touch">Стрелки слева внизу — ходить, кнопки сверху — перейти к дому, магазину или бургерной. Тап по ребёнку — выбрать или забрать, тап по земле — идти, перетаскивание пальцем — камера. Статус ребёнка — в панели под полем, кнопка «Скрыть статус» сворачивает его; там же кнопки «Похвалить» и «Наказать». Заходи в дома и нажимай на предметы: душ, игрушки, еду, одежду.</p>
   </div>
   <div id="kids-places" class="btns"></div>
   <p id="kids-note" class="note"></p>

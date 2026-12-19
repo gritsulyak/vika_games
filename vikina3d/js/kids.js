@@ -2,7 +2,7 @@
    Симуляция — порт оригинала (те же числа и правила).
    Все действия — в 3D-мире: душ и ящик с игрушками дома, столы с едой в бургерной,
    вешалка/полки в магазине, дети приюта стоят на ковровой площадке.
-   Статус выбранного ребёнка — карточка над головой (без нижней панели). */
+   Статус выбранного ребёнка — сворачиваемая панель под игровым полем. */
 (() => {
   const BOYS = ['Миша', 'Тимур', 'Артём', 'Лёва', 'Кирилл', 'Ваня', 'Ярик', 'Сеня'];
   const GIRLS = ['Маша', 'Аня', 'Соня', 'Лиза', 'Ника', 'Катя', 'Ева', 'Ляля'];
@@ -37,7 +37,6 @@
   const ADOPT_EXTRA = 100, ADOPT_ALL = 500;
   const DISOBEY = 30;
   const FIELDS = ['hunger', 'clean', 'happy', 'obey'];
-  const FIELD_NAMES = { hunger: 'Сытость', clean: 'Чистота', happy: 'Настроение', obey: 'Послушность' };
   const FIELD_COLORS = { hunger: '#f97316', clean: '#38bdf8', happy: '#facc15', obey: '#22c55e' };
   // площадка приюта (дети-сироты стоят здесь и ждут, когда их заберут)
   const POOL_X = -18, POOL_Z = 1.5, POOL_STEP = 2.4;
@@ -89,8 +88,8 @@
   const hist = [];
   const kidVis = {};   // id -> {x, z, walkT, yaw, moving}
   const ghosts = [];   // воры / визуал похищения
-  const uiHits = [];   // кнопки карточки статуса (device px canvas)
   let pending = null;  // объект, к которому идём выполнить действие
+  let statusCollapsed = false;
 
   function kidScale(k) { return 0.5 + 0.5 * Math.min(k.age, 17) / 17; }
   function kidColors(k) {
@@ -218,18 +217,47 @@
     }
   }
 
+  function renderStatus() {
+    const K = S();
+    const panel = $('kids-status');
+    if (!panel) return;
+    const k = K.home.find(q => q.id === K.watch);
+    if (!k) { panel.style.display = 'none'; return; }
+    panel.style.display = '';
+    panel.classList.toggle('collapsed', statusCollapsed);
+    $('kids-status-title').textContent = `${faceOf(k)} ${k.name}, ${Math.floor(k.age)} л.`;
+    $('kids-status-where').textContent = `Сейчас: ${PLACES[K.place || 'home'].name} · Одето: ${CLOTHES[k.clothes].name}, обувь: ${SHOES[k.shoes].name}`;
+    for (const f of FIELDS) {
+      const row = panel.querySelector(`.ks-field[data-field="${f}"]`);
+      if (!row) continue;
+      const val = Math.round(k[f]);
+      const fill = row.querySelector('i');
+      fill.style.width = val + '%';
+      fill.style.background = val >= 60 ? FIELD_COLORS[f] : val >= 30 ? '#f59e0b' : '#ef4444';
+      row.querySelector('b').textContent = val;
+    }
+    const warn = $('kids-status-warn');
+    warn.style.display = k.neglect > 5 ? 'block' : 'none';
+    warn.textContent = k.neglect > 5 ? '⚠ Ребёнка могут забрать, если не ухаживать!' : '';
+    const toggle = $('kids-status-toggle');
+    toggle.textContent = statusCollapsed ? 'Показать статус ▾' : 'Скрыть статус ▴';
+    toggle.setAttribute('aria-expanded', String(!statusCollapsed));
+  }
+
   function render() {
     const K = S();
     if (!K.home.some(k => k.id === K.watch)) K.watch = K.home.length ? K.home[0].id : null;
     $('kids-note').textContent = K.note;
     $('kids-clock').textContent = clockText(K);
     renderPlaces(K);
+    renderStatus();
   }
 
   function live() {
     const K = S();
     $('kids-clock').textContent = clockText(K);
     $('kids-note').textContent = K.note;
+    renderStatus();
   }
 
   // ---- действия ----
@@ -245,7 +273,7 @@
     K.pool.forEach(k => { k.cry = 30; });
     const v = { x: player.x + (Math.random() - 0.5) * 3, z: player.z + 2 + Math.random() * 2, walkT: 0, yaw: Math.PI, moving: false };
     kidVis[kid.id] = v;
-    say(K, `${kid.name} теперь твой! Статус — над его головой. Остальные в приюте плачут 😭`);
+    say(K, `${kid.name} теперь твой! Статус — в панели под игровым полем. Остальные в приюте плачут 😭`);
   }
 
   function adoptAll() {
@@ -326,10 +354,16 @@
     render();
   }
 
-  // клики по DOM-панелям больше нет — остался только «взять всех»
+  // DOM-кнопки: «взять всех», сворачивание статуса, похвала/наказание
   $('screen-kids').addEventListener('click', e => {
     if (e.target.closest('[data-adopt-all]')) adoptAll();
   });
+  const statusToggle = $('kids-status-toggle');
+  if (statusToggle) statusToggle.addEventListener('click', () => { statusCollapsed = !statusCollapsed; renderStatus(); });
+  const praiseBtn = $('kids-praise');
+  if (praiseBtn) praiseBtn.addEventListener('click', () => act('praise'));
+  const scoldBtn = $('kids-scold');
+  if (scoldBtn) scoldBtn.addEventListener('click', () => act('scold'));
 
   // ---- 3D: здания с интерьерами ----
   const BUILDINGS = [
@@ -568,116 +602,6 @@
     ren.label('🏠 Приют «Закулисье»: кликни по ребёнку, чтобы забрать домой', [POOL_X, 3.6, POOL_Z], { size: 14, color: '#9d174d' });
   }
 
-  // ---- 3D: карточка статуса выбранного ребёнка (в мире, над головой) ----
-  function rr(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
-  function drawStatusCard() {
-    uiHits.length = 0;
-    const K = S();
-    const k = K.home.find(q => q.id === K.watch);
-    if (!k) return;
-    const v = kidVis[k.id];
-    if (!v) return;
-    const s = kidScale(k);
-    const head = ren.cam.project([v.x, 2.3 * s + 1.0, v.z]);
-    if (!head) return;
-    const ctx = ren.ctx, u = ren.dpr;
-    const W = 254 * u, pad = 11 * u;
-    const warn = k.neglect > 5;
-    const H = pad * 2 + 26 * u + 16 * u + 15 * u + FIELDS.length * 22 * u + (warn ? 16 * u : 0) + 8 * u + 34 * u;
-    let x = Math.max(10 * u, Math.min(head.x - W / 2, cv.width - W - 10 * u));
-    let y = head.y - H - 18 * u;
-    // на мобильном поверх canvas сверху места и снизу d-pad — не прячем под них карточку
-    const touchLayout = window.matchMedia && window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)').matches;
-    const minY = (touchLayout ? 48 : 10) * u;
-    const maxY = Math.max(10 * u, cv.height - H - (touchLayout ? 108 : 10) * u);
-    if (y < minY) y = Math.min(minY, maxY);
-    if (y > maxY) y = maxY;
-    // фон
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.35)';
-    ctx.shadowBlur = 10 * u;
-    rr(ctx, x, y, W, H, 12 * u);
-    ctx.fillStyle = 'rgba(255,255,255,0.94)';
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.lineWidth = 2 * u;
-    ctx.strokeStyle = '#0f172a';
-    ctx.stroke();
-    // заголовок
-    let ty = y + pad;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = `${22 * u}px "Trebuchet MS", sans-serif`;
-    ctx.fillStyle = '#111';
-    ctx.fillText(faceOf(k), x + pad, ty + 20 * u);
-    ctx.font = `bold ${16 * u}px "Trebuchet MS", sans-serif`;
-    ctx.fillText(`${k.name}, ${Math.floor(k.age)} л.`, x + pad + 30 * u, ty + 18 * u);
-    ty += 26 * u + 4 * u;
-    ctx.font = `${12 * u}px "Trebuchet MS", sans-serif`;
-    ctx.fillStyle = '#475569';
-    ctx.fillText(`Сейчас: ${PLACES[K.place || 'home'].name}`, x + pad, ty + 10 * u);
-    ty += 16 * u;
-    ctx.fillText(`Одето: ${CLOTHES[k.clothes].name}, обувь: ${SHOES[k.shoes].name}`, x + pad, ty + 9 * u);
-    ty += 14 * u;
-    // полоски статуса
-    for (const f of FIELDS) {
-      const val = k[f];
-      ctx.font = `${11.5 * u}px "Trebuchet MS", sans-serif`;
-      ctx.fillStyle = '#334155';
-      ctx.fillText(FIELD_NAMES[f], x + pad, ty + 11 * u);
-      const bx = x + pad + 92 * u, bw = W - pad * 2 - 92 * u - 34 * u, bh = 10 * u;
-      rr(ctx, bx, ty + 3 * u, bw, bh, 5 * u);
-      ctx.fillStyle = '#e5e7eb';
-      ctx.fill();
-      if (val > 1) {
-        rr(ctx, bx, ty + 3 * u, Math.max(bh, bw * val / 100), bh, 5 * u);
-        ctx.fillStyle = val >= 60 ? FIELD_COLORS[f] : val >= 30 ? '#f59e0b' : '#ef4444';
-        ctx.fill();
-      }
-      ctx.font = `bold ${10.5 * u}px "Trebuchet MS", sans-serif`;
-      ctx.fillStyle = '#111';
-      ctx.fillText(String(Math.round(val)), bx + bw + 6 * u, ty + 12 * u);
-      ty += 22 * u;
-    }
-    if (warn) {
-      ctx.font = `bold ${11.5 * u}px "Trebuchet MS", sans-serif`;
-      ctx.fillStyle = '#b91c1c';
-      ctx.fillText('⚠ Ребёнка могут забрать, если не ухаживать!', x + pad, ty + 10 * u);
-      ty += 16 * u;
-    } else ty += 4 * u;
-    // кнопки похвалы/наказания
-    const bw2 = (W - pad * 2 - 10 * u) / 2, bh2 = 30 * u;
-    const btns = [
-      { do: 'praise', text: '👍 Похвалить', color: '#22c55e', edge: '#15803d' },
-      { do: 'scold', text: '👎 Наказать', color: '#ef4444', edge: '#b91c1c' }
-    ];
-    btns.forEach((b, i) => {
-      const bx = x + pad + i * (bw2 + 10 * u), by = ty;
-      rr(ctx, bx, by, bw2, bh2, 8 * u);
-      ctx.fillStyle = b.color;
-      ctx.fill();
-      ctx.lineWidth = 2 * u;
-      ctx.strokeStyle = b.edge;
-      ctx.stroke();
-      ctx.font = `bold ${12.5 * u}px "Trebuchet MS", sans-serif`;
-      ctx.fillStyle = '#fff';
-      ctx.textAlign = 'center';
-      ctx.fillText(b.text, bx + bw2 / 2, by + 20 * u);
-      ctx.textAlign = 'left';
-      uiHits.push({ do: b.do, x: bx, y: by, w: bw2, h: bh2 });
-    });
-    ctx.restore();
-  }
-
   function darkness(K) {
     const c = K.clock % (DAY + NIGHT);
     if (c >= 38 && c < 42) return (c - 38) / 4;
@@ -821,7 +745,6 @@
     ren.shadow(player.x, player.z, 0.75);
     ren.label(Core.data.char.name, [player.x, 2.7, player.z], { size: 12 });
     ren.end();
-    drawStatusCard();
     raf = requestAnimationFrame(frame);
   }
 
@@ -835,11 +758,7 @@
     if (e.button !== 0 || orbit.wasDrag()) return;
     const K = S();
     const p = canvasXY(e);
-    // 0) кнопки карточки статуса
-    for (const b of uiHits) {
-      if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { act(b.do); return; }
-    }
-    // 1) выбор ребёнка: ближайшая спроецированная голова ближе 60px
+    // 0) выбор ребёнка: ближайшая спроецированная голова ближе 60px
     let best = null, bd = 60 * ren.dpr;
     for (const k of K.home) {
       const v = kidVis[k.id];
@@ -939,7 +858,6 @@
     darkness: () => darkness(S()),
     poolSpots,
     objects: () => OBJECTS,
-    uiHits: () => uiHits,
     screenPosOf: (wx, wy, wz) => ren.cam.project([wx, wy, wz])
   };
 
