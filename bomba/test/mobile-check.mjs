@@ -193,6 +193,9 @@ for (const vp of [
       disabled: document.getElementById('arena-pass').disabled
     }));
     check(`${vp.name}: кнопка ПЕРЕДАТЬ работает по тапу`, afterPass.holder === 1 && !afterPass.ready && afterPass.disabled, JSON.stringify(afterPass));
+    await sleep(680);
+    const noReturn = await page.evaluate(() => ({ holder: Bomba.Arena.state.holder, block: Bomba.Arena.state.playerPassBlock }));
+    check(`${vp.name}: бот не возвращает бомбу сразу после паса (1 с)`, noReturn.holder !== 0 && noReturn.block > 0, JSON.stringify(noReturn));
     if (vp.name === '390x844' && SHOT) await page.screenshot({ path: path.join(SHOTS, 'm-arena.png') });
 
     // Хамкелекон

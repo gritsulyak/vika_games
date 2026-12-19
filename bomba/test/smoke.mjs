@@ -244,6 +244,48 @@ try {
   }));
   check('вне зоны передачи кнопка снова неактивна', !tooFar.ready && tooFar.disabled, JSON.stringify(tooFar));
 
+  // после паса бот не возвращает бомбу игроку в течение 1 секунды, а ищет других
+  await page.evaluate(() => {
+    const A = Bomba.Arena.state, p = A.chars[0], b1 = A.chars[1], b2 = A.chars[2], b3 = A.chars[3];
+    p.x = 0; p.z = 0;
+    b1.x = 1.5; b1.z = 0;
+    b2.x = 3.2; b2.z = 0;
+    b3.x = 12; b3.z = 12;
+    A.orbit.yaw = 0;
+    A.fuse = 9.8;
+    A.passCd = 0;
+    A.passLinger = 0;
+    A.playerPassBlock = 0;
+    A.noPassBack = { idx: -1, t: 0 };
+    Bomba.Arena.debug.setHolder(0);
+  });
+  await sleep(60);
+  await page.click('#arena-pass-side');
+  const backStart = Date.now();
+  const timeline = [];
+  let forcedB2 = false;
+  while (Date.now() - backStart < 950) {
+    const st = await page.evaluate(() => {
+      const A = Bomba.Arena.state;
+      return { holder: A.holder, passCd: A.passCd, block: A.playerPassBlock };
+    });
+    if (st.holder === 1 && st.passCd <= 0) {
+      await page.evaluate(() => { Bomba.Arena.state.chars[1].passTimer = 0; });
+    }
+    if (st.holder === 2 && !forcedB2) {
+      forcedB2 = true;
+      await page.evaluate(() => { Bomba.Arena.state.chars[2].passTimer = 0; });
+    }
+    timeline.push(st.holder);
+    await sleep(25);
+  }
+  const chainPassed = timeline.includes(2);
+  const returnedEarly = timeline.includes(0);
+  const afterBlock = await page.evaluate(() => ({ holder: Bomba.Arena.state.holder, block: Bomba.Arena.state.playerPassBlock }));
+  check('после паса бот ищет другого игрока, а не возвращает бомбу тебе', chainPassed && !returnedEarly, JSON.stringify({ holders: [...new Set(timeline)] }));
+  check('в течение 1 секунды после паса бомба не возвращается игроку', !returnedEarly && afterBlock.holder !== 0, JSON.stringify(afterBlock));
+  check('запрет возврата держится ~1 секунду', afterBlock.block > 0, 'block=' + afterBlock.block.toFixed(2));
+
   // передача по пробелу, таймер не сбрасывается
   await page.evaluate(() => {
     const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];

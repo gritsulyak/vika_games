@@ -3,6 +3,7 @@ const Arena = (() => {
   const PASS_RANGE = 5.0;        // с какого расстояния загорается кнопка «Передать»
   const PASS_GRACE_RANGE = 6.5;  // если цель чуть отбежала, пока игрок жмёт кнопку
   const PASS_LINGER = 0.9;       // секунд кнопка остаётся жёлтой после сближения
+  const PASS_BACK_BLOCK = 1.0;   // секунд после паса игрока боты не возвращают бомбу ему и ищут других
   const BOUNDARY = 16.1;
   const FUSE_TIME = 10;
   const MAX_FUSE = 10;
@@ -45,6 +46,7 @@ const Arena = (() => {
     active: false, raf: null, last: 0,
     phase: 'idle', countdown: 0, countShown: -1, goFx: 0,
     fuse: MAX_FUSE, holder: -1, passCd: 0, bombFly: null, noPassBack: { idx: -1, t: 0 },
+    playerPassBlock: 0,
     passTarget: null, ready: false, passLinger: 0,
     chars: [], particles: [], rings: [], shake: 0, boomT: 0, rewarded: false,
     lastResult: null, lastTenth: -1, lastNoTarget: 0,
@@ -107,6 +109,7 @@ const Arena = (() => {
     A.passCd = 0;
     A.bombFly = null;
     A.noPassBack = { idx: -1, t: 0 };
+    A.playerPassBlock = 0;
     A.passTarget = null;
     A.ready = false;
     A.passLinger = 0;
@@ -240,16 +243,22 @@ const Arena = (() => {
     }
   }
 
+  function botTargetBlocked(o) {
+    if (!o) return true;
+    if (o.idx === 0 && A.playerPassBlock > 0) return true;
+    if (A.noPassBack.idx === o.idx && A.noPassBack.t > 0) return true;
+    return false;
+  }
+
   function nearestOther(ch, forBot) {
-    let best = null, bd = Infinity, fallback = null, fd = Infinity;
+    let best = null, bd = Infinity;
     for (const o of A.chars) {
       if (o === ch || o.dead) continue;
+      if (forBot && botTargetBlocked(o)) continue;
       const d = dist2d(ch, o);
-      if (d < fd) { fd = d; fallback = o; }
-      if (forBot && A.noPassBack.idx === o.idx && A.noPassBack.t > 0) continue;
       if (d < bd) { bd = d; best = o; }
     }
-    return best || fallback;
+    return best;
   }
 
   function tryPass(fromIdx, toIdx) {
@@ -257,8 +266,14 @@ const Arena = (() => {
     if (A.holder !== fromIdx) return false;
     const from = A.chars[fromIdx];
     if (!from || from.dead) return false;
-    const target = toIdx !== undefined && toIdx !== null ? A.chars[toIdx] : nearestOther(from, false);
+    let target = toIdx !== undefined && toIdx !== null ? A.chars[toIdx] : nearestOther(from, false);
     if (!target || target.dead) return false;
+    // боты не возвращают бомбу игроку в течение PASS_BACK_BLOCK после его паса,
+    // и не отдают её обратно тому, от кого только что получили, — ищут других
+    if (fromIdx !== 0 && botTargetBlocked(target)) {
+      target = nearestOther(from, true);
+      if (!target || target.dead) return false;
+    }
     const targetDist = dist2d(from, target);
     const inRange = targetDist <= PASS_RANGE
       || (fromIdx === 0 && targetDist <= PASS_GRACE_RANGE && A.passLinger > 0);
@@ -275,7 +290,8 @@ const Arena = (() => {
     A.holder = target.idx;
     A.passCd = 0.36;
     A.passLinger = 0;
-    A.noPassBack = { idx: fromIdx, t: 1.15 };
+    if (fromIdx === 0) A.playerPassBlock = PASS_BACK_BLOCK;
+    A.noPassBack = { idx: fromIdx, t: PASS_BACK_BLOCK };
     A.bombFly = { fromX: from.x, fromZ: from.z, t: 0 };
     if (!target.isPlayer) target.passTimer = 0.55 + Math.random() * 0.8;
     if (fromIdx === 0) showToast(`Передал бомбу: ${target.name}!`, 'good');
@@ -361,7 +377,18 @@ const Arena = (() => {
       b.passTimer = Math.max(0, b.passTimer - dt);
       if (b === holder) {
         const target = nearestOther(b, true);
-        if (!target) continue;
+        if (!target) {
+          // передать некому (игроку временно нельзя) — убегаем и пережидаем
+          const threat = A.chars.find(c => c !== b && !c.dead);
+          if (threat) {
+            let dx = b.x - threat.x, dz = b.z - threat.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 0.01) { dx = Math.cos(b.idx * 1.7); dz = Math.sin(b.idx * 1.7); }
+            else { dx /= d; dz /= d; }
+            moveChar(b, dx, dz, b.speed * (A.fuse < 3 ? 1.08 : 1) * SPEED_BOOST, dt);
+          }
+          continue;
+        }
         const dx = target.x - b.x, dz = target.z - b.z;
         const d = Math.hypot(dx, dz);
         if (d <= PASS_RANGE * 0.92 && b.passTimer <= 0) {
@@ -455,6 +482,7 @@ const Arena = (() => {
     A.passTarget = null;
     A.ready = false;
     A.passLinger = 0;
+    A.playerPassBlock = 0;
     $('arena-pass').disabled = true;
     $('arena-pass-side').disabled = true;
     $('arena-pass').classList.remove('ready');
@@ -555,6 +583,7 @@ const Arena = (() => {
   function update(dt) {
     if (A.passCd > 0) A.passCd = Math.max(0, A.passCd - dt);
     if (A.passLinger > 0) A.passLinger = Math.max(0, A.passLinger - dt);
+    if (A.playerPassBlock > 0) A.playerPassBlock = Math.max(0, A.playerPassBlock - dt);
     if (A.noPassBack.t > 0) A.noPassBack.t = Math.max(0, A.noPassBack.t - dt);
     if (A.bombFly) {
       A.bombFly.t += dt / 0.28;
