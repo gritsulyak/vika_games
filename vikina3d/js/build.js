@@ -41,7 +41,8 @@
   const wave = { active: false, t: WAVE_EVERY, spawnT: 0 };
   let target = null; // {cell:[x,y,z], normal:[..], place:boolean}
 
-  const orbit = Engine.orbitControl(cv, ren.cam, { dragButton: 0, dist: 12, minDist: 5, maxDist: 24 });
+  const orbit = Engine.orbitControl(cv, ren.cam, { dragButton: 0, dist: 12, minDist: 5, maxDist: 24, touchTwoFinger: true });
+  const touchStick = bindTouchJoystick(cv);
 
   function cellCenter(x, z) { return [(x + 0.5) * CELL, (z + 0.5) * CELL]; }
   function cellOf(wx, wz) { return [Math.floor(wx / CELL), Math.floor(wz / CELL)]; }
@@ -214,14 +215,15 @@
   function movePlayer(dt) {
     const fwd = [Math.sin(ren.cam.yaw), Math.cos(ren.cam.yaw)];
     const right = [Math.cos(ren.cam.yaw), -Math.sin(ren.cam.yaw)];
-    let mx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
-    let mz = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0); // W = вперёд по взгляду камеры
-    if (!mx && !mz) { player.moving = false; return; }
+    const jv = touchStick.vec();
+    let mx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0) + jv.x;
+    let mz = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0) + jv.y; // W / палец вверх = вперёд по взгляду камеры
+    if (Math.abs(mx) < 0.01 && Math.abs(mz) < 0.01) { player.moving = false; return; }
     let vx = fwd[0] * mz + right[0] * mx;
     let vz = fwd[1] * mz + right[1] * mx;
     const l = Math.hypot(vx, vz) || 1;
     vx /= l; vz /= l;
-    const spd = 6.5;
+    const spd = 6.5 * Math.min(1, l);
     const nx = player.x + vx * spd * dt;
     const nz = player.z + vz * spd * dt;
     const R = 0.35;
@@ -490,11 +492,11 @@
 
   // ---- input ----
   cv.addEventListener('pointerup', e => {
-    if (e.button === 0 && !orbit.wasDrag()) doAction(e);
+    if (e.button === 0 && !orbit.wasDrag() && !touchStick.wasDrag(e)) doAction(e);
   });
   cv.addEventListener('contextmenu', e => {
     e.preventDefault();
-    if (!orbit.wasDrag()) doRemove(e);
+    if (!orbit.wasDrag() && !touchStick.wasDrag(e)) doRemove(e);
   });
 
   const KEYMAP = {
@@ -700,6 +702,7 @@
       if (raf) cancelAnimationFrame(raf);
       raf = null;
       dpad.clear();
+      touchStick.reset();
     }
   });
 })();

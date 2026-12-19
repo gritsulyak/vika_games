@@ -81,7 +81,8 @@
   // ---- 3D state ----
   const cv = $('kids-canvas');
   const ren = new Engine.Renderer(cv);
-  const orbit = Engine.orbitControl(cv, ren.cam, { dragButton: 0, dist: 13, minDist: 5, maxDist: 26 });
+  const orbit = Engine.orbitControl(cv, ren.cam, { dragButton: 0, dist: 13, minDist: 5, maxDist: 26, touchTwoFinger: true });
+  const touchStick = bindTouchJoystick(cv);
   const keys = new Set();
   const dpad = bindDirectionPad($('screen-kids'), keys);
   const player = { x: -18, z: 6, yaw: 0, walkT: 0, moving: false, auto: null, autoPlace: null };
@@ -217,6 +218,14 @@
     }
   }
 
+  function nextKid() {
+    const K = S();
+    if (!K.home.length) return;
+    const i = K.home.findIndex(k => k.id === K.watch);
+    K.watch = K.home[(i + 1) % K.home.length].id;
+    render();
+  }
+
   function renderStatus() {
     const K = S();
     const panel = $('kids-status');
@@ -286,7 +295,7 @@
     for (const kid of K.home) {
       if (!kidVis[kid.id]) kidVis[kid.id] = { x: player.x + (Math.random() - 0.5) * 4, z: player.z + 2 + Math.random() * 3, walkT: 0, yaw: Math.PI, moving: false };
     }
-    say(K, 'Ты забрал всех детей из приюта! Кликай по ним, чтобы выбрать, Tab — переключать.');
+    say(K, 'Ты забрал всех детей из приюта! Кликай по ним, чтобы выбрать, Tab или 🔄 — переключать.');
   }
 
   function act(what, val) {
@@ -358,6 +367,8 @@
   $('screen-kids').addEventListener('click', e => {
     if (e.target.closest('[data-adopt-all]')) adoptAll();
   });
+  const nextBtn = $('kids-next');
+  if (nextBtn) nextBtn.addEventListener('click', () => nextKid());
   const statusToggle = $('kids-status-toggle');
   if (statusToggle) statusToggle.addEventListener('click', () => { statusCollapsed = !statusCollapsed; renderStatus(); });
   const praiseBtn = $('kids-praise');
@@ -629,10 +640,11 @@
 
   function movePlayer(dt) {
     const K = S();
-    let mx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
-    let mz = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0); // W = вперёд по взгляду камеры
+    const jv = touchStick.vec();
+    let mx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0) + jv.x;
+    let mz = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0) + jv.y; // W / палец вверх = вперёд по взгляду камеры
     let vx = 0, vz = 0;
-    if (mx || mz) {
+    if (Math.abs(mx) > 0.01 || Math.abs(mz) > 0.01) {
       const fwd = [Math.sin(ren.cam.yaw), Math.cos(ren.cam.yaw)];
       const right = [Math.cos(ren.cam.yaw), -Math.sin(ren.cam.yaw)];
       vx = fwd[0] * mz + right[0] * mx;
@@ -660,7 +672,7 @@
     }
     const l = Math.hypot(vx, vz);
     if (l > 0.01) {
-      const spd = 7;
+      const spd = 7 * Math.min(1, l);
       player.x = Math.max(-70, Math.min(70, player.x + vx / l * spd * dt));
       player.z = Math.max(-70, Math.min(70, player.z + vz / l * spd * dt));
       player.yaw = Math.atan2(vx, vz);
@@ -755,7 +767,7 @@
   }
 
   cv.addEventListener('pointerup', e => {
-    if (e.button !== 0 || orbit.wasDrag()) return;
+    if (e.button !== 0 || orbit.wasDrag() || touchStick.wasDrag(e)) return;
     const K = S();
     const p = canvasXY(e);
     // 0) выбор ребёнка: ближайшая спроецированная голова ближе 60px
@@ -831,12 +843,7 @@
     if (!raf) return;
     if (e.code === 'Tab') {
       e.preventDefault();
-      const K = S();
-      if (K.home.length) {
-        const i = K.home.findIndex(k => k.id === K.watch);
-        K.watch = K.home[(i + 1) % K.home.length].id;
-        render();
-      }
+      nextKid();
       return;
     }
     const d = KEYMAP[e.code];
@@ -875,6 +882,7 @@
       if (raf) cancelAnimationFrame(raf);
       raf = null;
       dpad.clear();
+      touchStick.reset();
     }
   });
 })();

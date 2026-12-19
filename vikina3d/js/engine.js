@@ -347,25 +347,63 @@ const Engine = (() => {
   }
 
   // shared third-person orbit camera control: drag to look, wheel to zoom
+  // opts.touchTwoFinger: на телефоне один палец — джойстику ходьбы, камера — двумя пальцами (drag + pinch)
   function orbitControl(canvas, cam, opts = {}) {
     const st = { yaw: cam.yaw, pitch: cam.pitch, dist: opts.dist || 10, minPitch: 0.05, maxPitch: 1.35, minDist: opts.minDist || 4, maxDist: opts.maxDist || 22 };
     let dragging = false, pointerId = null, lx = 0, ly = 0, moved = 0, threshold = 6;
+    const touches = new Map(); // pointerId -> {x, y} для жеста двумя пальцами
+    let pinch = null;
+    const clampDist = d => Math.max(st.minDist, Math.min(st.maxDist, d));
+    const clampPitch = p => Math.max(st.minPitch, Math.min(st.maxPitch, p));
+    const isTouch = e => e && (e.pointerType === 'touch' || e.pointerType === 'pen');
     canvas.addEventListener('pointerdown', e => {
+      if (isTouch(e) && opts.touchTwoFinger) {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        if (touches.size === 1) { moved = 0; pinch = null; }
+        else if (touches.size === 2) {
+          const [a, b] = [...touches.values()];
+          pinch = { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, dist: Math.hypot(a.x - b.x, a.y - b.y) };
+          moved = 999; // жест камеры не считается тапом
+        }
+        return;
+      }
       if (dragging) return; // одна активная точка вращения; второй палец не мешает
       if (e.button === 1 || e.button === 2 || (e.button === 0 && opts.dragButton === 0)) {
-        dragging = true; pointerId = e.pointerId; threshold = e.pointerType === 'touch' ? 14 : 6;
+        dragging = true; pointerId = e.pointerId; threshold = isTouch(e) ? 14 : 6;
         lx = e.clientX; ly = e.clientY; moved = 0;
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       }
     });
     canvas.addEventListener('pointermove', e => {
+      if (isTouch(e) && opts.touchTwoFinger) {
+        if (!touches.has(e.pointerId)) return;
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size >= 2 && pinch) {
+          const pts = [...touches.values()];
+          const a = pts[0], b = pts[1];
+          const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          st.yaw -= (cx - pinch.cx) * 0.006;
+          st.pitch = clampPitch(st.pitch + (cy - pinch.cy) * 0.005);
+          if (pinch.dist > 1 && dist > 1) st.dist = clampDist(st.dist * pinch.dist / dist);
+          pinch = { cx, cy, dist };
+          moved = 999;
+        }
+        return;
+      }
       if (!dragging || e.pointerId !== pointerId) return;
       const dx = e.clientX - lx, dy = e.clientY - ly;
       lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
       st.yaw -= dx * 0.006;
-      st.pitch = Math.max(st.minPitch, Math.min(st.maxPitch, st.pitch + dy * 0.005));
+      st.pitch = clampPitch(st.pitch + dy * 0.005);
     });
     const up = e => {
+      if (isTouch(e) && opts.touchTwoFinger) {
+        touches.delete(e.pointerId);
+        pinch = null;
+        return;
+      }
       if (!dragging) return;
       if (e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
       dragging = false; pointerId = null;
@@ -375,7 +413,7 @@ const Engine = (() => {
     canvas.addEventListener('lostpointercapture', up);
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      st.dist = Math.max(st.minDist, Math.min(st.maxDist, st.dist + e.deltaY * 0.01));
+      st.dist = clampDist(st.dist + e.deltaY * 0.01);
     }, { passive: false });
     // follow target
     st.update = target => {

@@ -95,16 +95,20 @@ try {
 
   const bCv = await rect('#build-canvas');
   const bTouch = await rect('#build-touch');
-  const bUp = await rect('#build-touch .touch-dpad [data-dir="up"]');
   const bPal = await rect('#build-touch-palette');
-  check('строитель mobile: тач-управление видно поверх canvas', visible(bTouch) && visible(bUp) && visible(bPal));
-  check('строитель mobile: блок управления совпадает с областью canvas', inside(bTouch, bCv) && inside(bUp, bCv) && inside(bPal, bCv),
-    JSON.stringify({ canvas: [bCv.left, bCv.top, bCv.right, bCv.bottom], up: [bUp.left, bUp.top, bUp.right, bUp.bottom] }));
+  check('строитель mobile: палитра блоков поверх canvas, стрелок на экране нет',
+    visible(bTouch) && visible(bPal) && inside(bTouch, bCv) && inside(bPal, bCv) &&
+    await page.$('#build-touch .touch-dpad') === null);
+  check('строитель mobile: блок управления совпадает с областью canvas', inside(bTouch, bCv) && inside(bPal, bCv),
+    JSON.stringify({ canvas: [bCv.left, bCv.top, bCv.right, bCv.bottom], pal: [bPal.left, bPal.top, bPal.right, bPal.bottom] }));
   check('строитель mobile: canvas и кнопки помещаются в экран без скролла', bCv.bottom <= 844 && bTouch.bottom <= 844,
     `canvas.bottom=${bCv.bottom.toFixed(0)}, touch.bottom=${bTouch.bottom.toFixed(0)}`);
   check('строитель mobile: старые кнопки под canvas скрыты',
     await page.$eval('#dpad', el => getComputedStyle(el).display === 'none') &&
     await page.$eval('#palette', el => getComputedStyle(el).display === 'none'));
+  check('строитель mobile: вместо d-pad есть виртуальный джойстик (скрыт до касания)',
+    await page.$('#screen-build .touch-stick') !== null &&
+    await page.$eval('#screen-build .touch-stick', el => !el.classList.contains('on') && getComputedStyle(el).display === 'none'));
   check('строитель mobile: тач-подсказка показана, десктопная скрыта',
     await page.$eval('#screen-build .hint-touch', el => getComputedStyle(el).display !== 'none') &&
     await page.$eval('#screen-build .hint-desktop', el => getComputedStyle(el).display === 'none'));
@@ -126,26 +130,63 @@ try {
   const cellTouch = await page.evaluate(() => Core._build.getGrid()[12 * 24 + 2]);
   check('строитель mobile: тап по полю ставит выбранный блок', placedTouch && cellTouch === 3, `cell=${cellTouch}`);
 
-  // удержание экранной стрелки двигает игрока
-  const pos0 = await page.evaluate(() => { const p = Core._build.player(); return { x: p.x, z: p.z }; });
-  const upHold = await hold('#build-touch .touch-dpad [data-dir="up"]', 380);
+  // движение пальцем по полю (виртуальный джойстик из «Лабиринта»)
+  const pos0 = await page.evaluate(() => {
+    const p = Core._build.player();
+    return { x: p.x, z: p.z, cells: [...Core._build.getGrid()].filter(Boolean).length };
+  });
+  const bsx = bCv.left + bCv.w * 0.5, bsy = bCv.top + bCv.h * 0.6;
+  const bDrag = await page.touchscreen.touchStart(bsx, bsy);
+  await page.touchscreen.touchMove(bsx, bsy - 60);
+  await sleep(380);
+  const bStick = await page.$eval('#screen-build .touch-stick', el => ({
+    on: el.classList.contains('on'),
+    display: getComputedStyle(el).display,
+    left: parseFloat(el.style.left), top: parseFloat(el.style.top)
+  }));
   const pos1 = await page.evaluate(() => { const p = Core._build.player(); return { x: p.x, z: p.z }; });
+  await bDrag.end();
+  await sleep(60);
+  const bStickAfter = await page.$eval('#screen-build .touch-stick', el => el.classList.contains('on'));
+  const posAfterRelease = await page.evaluate(() => { const p = Core._build.player(); return { x: p.x, z: p.z }; });
+  const bCellsAfterDrag = await page.evaluate(() => [...Core._build.getGrid()].filter(Boolean).length);
   const dist1 = Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z);
-  check('строитель mobile: кнопка «вперёд» двигает героя и подсвечивается', dist1 > 0.8 && upHold.during,
-    `d=${dist1.toFixed(2)}, pressed=${upHold.during}`);
+  check('строитель mobile: движение пальцем по полю двигает героя (джойстик)',
+    dist1 > 0.8 && bStick.on && bStick.display !== 'none' &&
+    Math.abs(bStick.left - (bsx - bCv.left)) < 4 && Math.abs(bStick.top - (bsy - bCv.top)) < 4,
+    `d=${dist1.toFixed(2)}, stick=${JSON.stringify(bStick)}`);
+  check('строитель mobile: перетаскивание джойстика не ставит блок',
+    bCellsAfterDrag === pos0.cells, `${pos0.cells} → ${bCellsAfterDrag}`);
   await sleep(250);
   const pos2 = await page.evaluate(() => { const p = Core._build.player(); return { x: p.x, z: p.z }; });
-  check('строитель mobile: после отпускания кнопки герой останавливается',
-    Math.hypot(pos2.x - pos1.x, pos2.z - pos1.z) < 0.2 && !(await page.$eval('#build-touch .touch-dpad [data-dir="up"]', el => el.classList.contains('pressed'))));
+  check('строитель mobile: после отпускания пальца герой останавливается и джойстик скрывается',
+    Math.hypot(pos2.x - posAfterRelease.x, pos2.z - posAfterRelease.z) < 0.2 && !bStickAfter,
+    `after=${Math.hypot(pos2.x - posAfterRelease.x, pos2.z - posAfterRelease.z).toFixed(2)}, on=${bStickAfter}`);
 
-  // свайп по полю вращает камеру
+  // двумя пальцами по полю — поворот камеры (игрок при этом не идёт)
   const camBefore = await page.evaluate(() => Core._build.screenPosOf(5, 0, 25));
-  await page.touchscreen.touchStart(bCv.left + bCv.w * 0.55, bCv.top + bCv.h * 0.45);
-  await page.touchscreen.touchMove(bCv.left + bCv.w * 0.55 + 55, bCv.top + bCv.h * 0.45 + 10);
-  await page.touchscreen.touchEnd();
+  const pBeforeCam = await page.evaluate(() => { const p = Core._build.player(); return { x: p.x, z: p.z }; });
+  await page.evaluate(() => {
+    const cv = document.getElementById('build-canvas');
+    const r = cv.getBoundingClientRect();
+    const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.55;
+    const fire = (type, id, x, y) => cv.dispatchEvent(new PointerEvent(type, {
+      pointerId: id, pointerType: 'touch', isPrimary: id === 91, clientX: x, clientY: y,
+      button: 0, buttons: 1, bubbles: true, cancelable: true
+    }));
+    fire('pointerdown', 91, cx, cy);
+    fire('pointerdown', 92, cx + 40, cy + 20);
+    fire('pointermove', 91, cx + 70, cy + 20);
+    fire('pointermove', 92, cx + 110, cy + 40);
+    fire('pointerup', 91, cx + 70, cy + 20);
+    fire('pointerup', 92, cx + 110, cy + 40);
+  });
   await sleep(150);
   const camAfter = await page.evaluate(() => Core._build.screenPosOf(5, 0, 25));
-  check('строитель mobile: свайп пальцем вращает камеру', camBefore && camAfter && Math.abs(camAfter.x - camBefore.x) > 5,
+  const pAfterCam = await page.evaluate(() => { const p = Core._build.player(); return { x: p.x, z: p.z }; });
+  check('строитель mobile: двумя пальцами можно вращать камеру (без хода героя)',
+    camBefore && camAfter && Math.abs(camAfter.x - camBefore.x) > 5 &&
+    Math.hypot(pAfterCam.x - pBeforeCam.x, pAfterCam.z - pBeforeCam.z) < 0.2,
     camBefore && camAfter ? `dx=${(camAfter.x - camBefore.x).toFixed(1)}` : 'нет проекции');
 
   await page.screenshot({ path: path.join(SHOTS, 'mobile-build.png') });
@@ -159,10 +200,10 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0));
   const kCv = await rect('#kids-canvas');
   const kTouch = await rect('#kids-touch');
-  const kUp = await rect('#kids-touch .touch-dpad [data-dir="up"]');
   const kPlacesR = await rect('#kids-touch-places');
-  check('приют mobile: тач-управление и кнопки мест видны поверх canvas',
-    visible(kTouch) && visible(kUp) && visible(kPlacesR) && inside(kTouch, kCv) && inside(kPlacesR, kCv) && inside(kUp, kCv));
+  check('приют mobile: кнопки мест поверх canvas, стрелок на экране нет (джойстик)',
+    visible(kTouch) && visible(kPlacesR) && inside(kTouch, kCv) && inside(kPlacesR, kCv) &&
+    await page.$('#kids-touch .touch-dpad') === null && await page.$('#screen-kids .touch-stick') !== null);
   check('приют mobile: canvas и кнопки помещаются в экран без скролла', kCv.bottom <= 844 && kTouch.bottom <= 844,
     `canvas.bottom=${kCv.bottom.toFixed(0)}`);
   check('приют mobile: старые кнопки мест под canvas скрыты',
@@ -180,13 +221,27 @@ try {
   check('приют mobile: кнопка «Магазин» на canvas ведёт героя к магазину',
     Array.isArray(autoShop) && autoShop[0] === 4 && autoShop[1] === -12, JSON.stringify(autoShop));
 
-  // удержание стрелки двигает героя (и сбрасывает автопереход)
+  // движение пальцем по полю двигает героя (и сбрасывает автопереход)
   const kp0 = await page.evaluate(() => { const p = Core._kids.player(); return { x: p.x, z: p.z }; });
-  const kHold = await hold('#kids-touch .touch-dpad [data-dir="right"]', 320);
+  const ksx = kCv.left + kCv.w * 0.5, ksy = kCv.top + kCv.h * 0.55;
+  const kDrag = await page.touchscreen.touchStart(ksx, ksy);
+  await page.touchscreen.touchMove(ksx + 60, ksy);
+  await sleep(340);
+  const kStick = await page.$eval('#screen-kids .touch-stick', el => el.classList.contains('on'));
   const kp1 = await page.evaluate(() => { const p = Core._kids.player(); return { x: p.x, z: p.z, auto: p.auto }; });
+  await kDrag.end();
+  await sleep(150);
+  const kAfter = await page.evaluate(() => {
+    const p = Core._kids.player();
+    const stickOn = document.querySelector('#screen-kids .touch-stick').classList.contains('on');
+    return { x: p.x, z: p.z, auto: p.auto, stickOn };
+  });
   const kd = Math.hypot(kp1.x - kp0.x, kp1.z - kp0.z);
-  check('приют mobile: экранная стрелка двигает героя', kd > 0.8 && kHold.during && kp1.auto === null,
-    `d=${kd.toFixed(2)}, pressed=${kHold.during}`);
+  check('приют mobile: движение пальцем по полю двигает героя (джойстик)',
+    kd > 0.8 && kStick && kp1.auto === null, `d=${kd.toFixed(2)}, stick=${kStick}`);
+  check('приют mobile: после драга не срабатывает ложный клик по полю',
+    kAfter.auto === null && !kAfter.stickOn && Math.hypot(kAfter.x - kp1.x, kAfter.z - kp1.z) < 0.8,
+    JSON.stringify(kAfter));
 
   // тап по ребёнку в 3D-мире забирает его (тап не считается свайпом)
   const poolPt = await page.evaluate(() => {
@@ -275,6 +330,36 @@ try {
   const obeyAfterPraise = await page.evaluate(() => Core._kids.S().home[0].obey);
   check('приют mobile: тап по «Похвалить» работает', obeyAfterPraise >= 59 && obeyAfterPraise < 70, `obey=${obeyAfterPraise}`);
 
+  // маленькая кнопка 🔄 рядом со «Скрыть статус» переключает активного ребёнка
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(100);
+  const nextBtn = await page.evaluate(() => {
+    const next = document.getElementById('kids-next');
+    const toggle = document.getElementById('kids-status-toggle');
+    const r = next.getBoundingClientRect();
+    return {
+      sameParent: next.parentElement === toggle.parentElement,
+      small: next.classList.contains('small'),
+      visible: r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight
+    };
+  });
+  check('приют mobile: рядом со «Скрыть статус» видна маленькая кнопка смены ребёнка',
+    nextBtn.sameParent && nextBtn.small && nextBtn.visible, JSON.stringify(nextBtn));
+  await page.evaluate(() => { const K = Core._kids; K.adopt(K.S().pool[0].id); });
+  await sleep(150);
+  const beforeNext = await page.evaluate(() => { const K = Core._kids.S(); return { watch: K.watch, first: K.home[0] && K.home[0].id, firstName: K.home[0] && K.home[0].name }; });
+  const nextC = await center('#kids-next');
+  await page.touchscreen.tap(nextC.x, nextC.y);
+  await sleep(150);
+  const afterNext = await page.evaluate(() => {
+    const K = Core._kids.S();
+    const k = K.home.find(q => q.id === K.watch);
+    return { watch: K.watch, name: k && k.name, title: document.getElementById('kids-status-title').textContent };
+  });
+  check('приют mobile: тап по кнопке 🔄 меняет активного ребёнка',
+    beforeNext.watch !== beforeNext.first && afterNext.watch === beforeNext.first &&
+    afterNext.title.includes(beforeNext.firstName), JSON.stringify({ beforeNext, afterNext }));
+
   await page.evaluate(() => window.scrollTo(0, 0));
   await sleep(120);
   await page.screenshot({ path: path.join(SHOTS, 'mobile-kids.png') });
@@ -313,38 +398,48 @@ try {
 
   const sCv = await rect('#stairs-canvas');
   const sTouchR = await rect('#stairs-touch');
-  const sLanesR = await rect('#stairs-touch .touch-lanes');
   const sJumpR = await rect('#stairs-jump');
-  check('лестницы mobile: кнопки полос и прыжка видны поверх canvas в забеге',
-    visible(sTouchR) && visible(sLanesR) && visible(sJumpR) && inside(sLanesR, sCv) && inside(sJumpR, sCv) && sCv.bottom <= 844);
+  check('лестницы mobile: кнопка прыжка поверх canvas, стрелок полос нет',
+    visible(sTouchR) && visible(sJumpR) && inside(sTouchR, sCv) && inside(sJumpR, sCv) &&
+    sCv.bottom <= 844 && await page.$('#stairs-touch [data-lane]') === null && await page.$('#stairs-touch .touch-lanes') === null);
   check('лестницы mobile: кнопка прыжка подписана для обычного режима',
     (await page.$eval('#stairs-jump-label', el => el.textContent)) === 'Прыжок');
 
-  // смена полос тапом по кнопкам на canvas
-  const rightBtn = await center('#stairs-touch [data-lane="1"]');
-  await page.touchscreen.tap(rightBtn.x, rightBtn.y);
-  await sleep(80);
+  // смена полос движением пальца по полю влево/вправо
+  const stairSwipe = async dir => {
+    const sx = sCv.left + sCv.w * 0.5, sy = sCv.top + sCv.h * 0.45;
+    const t = await page.touchscreen.touchStart(sx, sy);
+    await page.touchscreen.touchMove(sx + dir * 38, sy);
+    await sleep(60);
+    await t.end();
+    await sleep(80);
+  };
+  await stairSwipe(1);
   const laneR1 = await page.evaluate(() => Core._stairs.lane);
-  await page.touchscreen.tap(rightBtn.x, rightBtn.y);
-  await sleep(80);
-  await page.touchscreen.tap(rightBtn.x - 80, rightBtn.y); // левая кнопка рядом
-  await sleep(80);
+  await stairSwipe(1);
+  const laneR2 = await page.evaluate(() => Core._stairs.lane);
+  await stairSwipe(-1);
+  await stairSwipe(-1);
   const laneBack = await page.evaluate(() => Core._stairs.lane);
-  check('лестницы mobile: кнопки ◀ ▶ меняют полосу', laneR1 === 2 && laneBack === 1, `${laneR1} → ${laneBack}`);
+  check('лестницы mobile: движение пальцем влево/вправо меняет полосу',
+    laneR1 === 2 && laneR2 === 2 && laneBack === 0, `1 → ${laneR1} → ${laneR2} → ${laneBack}`);
 
-  // удержание кнопки прыжка: прыжок, а второй палец на полосе не сбрасывает удержание
+  // удержание кнопки прыжка: прыжок, а второй палец на поле (свайп полосы) не сбрасывает удержание
+  await page.evaluate(() => { Core._stairs.lane = 1; });
   const jumpC = await center('#stairs-jump');
   const jt = await page.touchscreen.touchStart(jumpC.x, jumpC.y);
   await sleep(140);
   const jState = await page.evaluate(() => ({ py: Core._stairs.py, hold: Core._stairs.holdUp }));
   check('лестницы mobile: кнопка прыжка поднимает героя и держит удержание', jState.py > 0.3 && jState.hold, JSON.stringify(jState));
-  const lt = await page.touchscreen.touchStart(rightBtn.x, rightBtn.y);
+  const ssx = sCv.left + sCv.w * 0.5, ssy = sCv.top + sCv.h * 0.45;
+  const lt = await page.touchscreen.touchStart(ssx, ssy);
+  await lt.move(ssx + 38, ssy);
   await sleep(60);
   await lt.end();
   await sleep(60);
   const holdAfterOtherFinger = await page.evaluate(() => ({ hold: Core._stairs.holdUp, lane: Core._stairs.lane }));
-  check('лестницы mobile: отпускание второго пальца не сбрасывает удержание прыжка', holdAfterOtherFinger.hold === true,
-    JSON.stringify(holdAfterOtherFinger));
+  check('лестницы mobile: свайп вторым пальцем меняет полосу и не сбрасывает удержание прыжка',
+    holdAfterOtherFinger.hold === true && holdAfterOtherFinger.lane === 2, JSON.stringify(holdAfterOtherFinger));
   await jt.end();
   await sleep(60);
   check('лестницы mobile: после отпускания кнопки прыжка удержание сброшено',
@@ -376,9 +471,9 @@ try {
     await page.setViewport({ width: vw, height: vh, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await sleep(300);
     for (const [name, go, cvSel, touchSel, ctrlSel, wantCount] of [
-      ['строитель', 'build', '#build-canvas', '#build-touch', '.touch-dpad [data-dir]', 4],
-      ['приют', 'kids', '#kids-canvas', '#kids-touch', '.touch-dpad [data-dir]', 4],
-      ['лестницы', 'stairs', '#stairs-canvas', '#stairs-touch', '.touch-lanes button, #stairs-jump', 3]
+      ['строитель', 'build', '#build-canvas', '#build-touch', '#build-touch-palette [data-tool]', 7],
+      ['приют', 'kids', '#kids-canvas', '#kids-touch', '#kids-touch-places [data-place]', 3],
+      ['лестницы', 'stairs', '#stairs-canvas', '#stairs-touch', '#stairs-jump', 1]
     ]) {
       await page.evaluate(g => { Core.go(g); window.scrollTo(0, 0); }, go);
       await sleep(450);

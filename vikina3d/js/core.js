@@ -55,6 +55,124 @@ function bindDirectionPad(root, keys) {
   return { clear };
 }
 
+/* Виртуальный джойстик как в «Лабиринте»: веди пальцем по игровому полю —
+   герой идёт в сторону движения пальца; короткий тап остаётся действием.
+   Второй палец на поле не двигает героя (им вращают камеру в orbitControl). */
+function bindTouchJoystick(canvas, opts = {}) {
+  const stage = canvas.closest('.canvas-stage') || canvas.parentElement || canvas;
+  const el = document.createElement('div');
+  el.className = 'touch-stick';
+  el.innerHTML = '<i></i>';
+  stage.append(el);
+  const knob = el.firstElementChild;
+  const DEAD = opts.deadZone || 12;
+  const FULL = opts.fullPull || 44;
+  const TAP_SLOP = opts.tapSlop || 16;
+  const touches = new Set();
+  const st = {
+    pointerId: null, active: false, camera: false,
+    ox: 0, oy: 0, dx: 0, dy: 0, moved: 0,
+    vx: 0, vy: 0, lastMoved: false
+  };
+  function updateKnob() {
+    const maxOff = 46 * 0.62;
+    const d = Math.hypot(st.dx, st.dy);
+    let kx = st.dx, ky = st.dy;
+    if (d > maxOff) { kx = st.dx / d * maxOff; ky = st.dy / d * maxOff; }
+    knob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+  }
+  function setVec(dx, dy) {
+    if (st.camera) { st.vx = 0; st.vy = 0; return; }
+    const dist = Math.hypot(dx, dy);
+    if (dist < DEAD) { st.vx = 0; st.vy = 0; return; }
+    const mag = Math.min(1, (dist - DEAD) / Math.max(1, FULL - DEAD));
+    st.vx = dx / dist * mag;
+    st.vy = -dy / dist * mag; // вверх по экрану = вперёд
+  }
+  function showAt(e) {
+    const r = stage.getBoundingClientRect();
+    el.style.left = (e.clientX - r.left) + 'px';
+    el.style.top = (e.clientY - r.top) + 'px';
+    el.classList.add('on');
+    updateKnob();
+  }
+  function pauseForCamera() {
+    if (!st.active) return;
+    st.camera = true; st.vx = 0; st.vy = 0;
+  }
+  function resumeAfterCamera() {
+    if (!st.active) return;
+    st.camera = false;
+    // сбрасываем точку старта, чтобы герой не рванул после жеста камеры
+    st.ox += st.dx; st.oy += st.dy; st.dx = 0; st.dy = 0; st.moved = 0;
+    st.vx = 0; st.vy = 0;
+    updateKnob();
+  }
+  function isTouchEvt(e) { return e && (e.pointerType === 'touch' || e.pointerType === 'pen'); }
+  function end(e, cancelled) {
+    if (st.pointerId === null || (e && e.pointerId !== st.pointerId)) return;
+    st.active = false; st.pointerId = null; st.camera = false;
+    st.vx = 0; st.vy = 0;
+    st.lastMoved = !cancelled && st.moved >= TAP_SLOP;
+    el.classList.remove('on');
+  }
+  canvas.addEventListener('pointerdown', e => {
+    if (!isTouchEvt(e)) return;
+    touches.add(e.pointerId);
+    if (st.active) { // второй палец — это жест камеры (orbitControl)
+      pauseForCamera();
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      return;
+    }
+    e.preventDefault();
+    st.active = true; st.pointerId = e.pointerId; st.camera = false;
+    st.ox = e.clientX; st.oy = e.clientY;
+    st.dx = 0; st.dy = 0; st.moved = 0; st.vx = 0; st.vy = 0;
+    st.lastMoved = false;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    showAt(e);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!isTouchEvt(e) || !st.active || e.pointerId !== st.pointerId) return;
+    e.preventDefault();
+    st.dx = e.clientX - st.ox; st.dy = e.clientY - st.oy;
+    const dist = Math.hypot(st.dx, st.dy);
+    if (dist > st.moved) st.moved = dist;
+    setVec(st.dx, st.dy);
+    updateKnob();
+  });
+  const up = e => {
+    if (!isTouchEvt(e)) return;
+    touches.delete(e.pointerId);
+    if (st.pointerId === e.pointerId) {
+      end(e, false);
+      if (touches.has(e.pointerId) === false && st.camera) resumeAfterCamera();
+      return;
+    }
+    if (st.active && st.camera && touches.size <= 1) resumeAfterCamera();
+  };
+  const cancel = e => {
+    if (!isTouchEvt(e)) return;
+    touches.delete(e.pointerId);
+    if (st.pointerId === e.pointerId) { end(e, true); return; }
+    if (st.active && st.camera && touches.size <= 1) resumeAfterCamera();
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', cancel);
+  canvas.addEventListener('lostpointercapture', cancel);
+  const reset = () => {
+    touches.clear();
+    if (st.active) { st.active = false; st.pointerId = null; st.camera = false; st.vx = 0; st.vy = 0; el.classList.remove('on'); }
+  };
+  window.addEventListener('blur', reset);
+  return {
+    vec: () => ({ x: st.vx, y: st.vy }),
+    active: () => st.active,
+    wasDrag: e => !!(e && (e.pointerType === 'touch' || e.pointerType === 'pen') && st.lastMoved),
+    reset
+  };
+}
+
 function charFrom(style, name) {
   const s = STYLES[style];
   return { name, style, shirt: s.shirt, pants: s.pants, skin: s.skin, hair: s.hair };

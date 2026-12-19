@@ -151,31 +151,32 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
   transform: translateY(2px);
   box-shadow: 0 1px 0 rgba(0, 0, 0, .35);
 }
-.touch-dpad {
+.touch-stick {
+  display: none;
   position: absolute;
-  left: 10px;
-  bottom: 10px;
-  display: grid;
-  grid-template-columns: repeat(3, 46px);
-  grid-template-rows: repeat(2, 46px);
-  grid-template-areas: ". up ." "left down right";
-  gap: 4px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: rgba(17, 24, 39, .28);
+  border: 2.5px solid rgba(255, 255, 255, .75);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 6;
 }
-.touch-dpad button {
-  width: 46px;
-  height: 46px;
-  padding: 0;
-  border-radius: 12px;
-  font-size: 22px;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.touch-stick.on { display: block; }
+.touch-stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #facc15;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
+  transform: translate(-50%, -50%);
 }
-.touch-dpad [data-dir="up"] { grid-area: up; }
-.touch-dpad [data-dir="left"] { grid-area: left; }
-.touch-dpad [data-dir="down"] { grid-area: down; }
-.touch-dpad [data-dir="right"] { grid-area: right; }
 .touch-palette {
   position: absolute;
   top: 50px;
@@ -232,24 +233,6 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
   color: #111827;
   border-color: #fff;
   outline: 2px solid #f59e0b;
-}
-.stairs-touch .touch-lanes {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  display: flex;
-  gap: 8px;
-}
-.touch-lanes button {
-  width: 58px;
-  height: 58px;
-  padding: 0;
-  border-radius: 16px;
-  font-size: 24px;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 .touch-jump {
   position: absolute;
@@ -347,7 +330,9 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
 .kids-status.collapsed { padding: 6px 10px; }
 .ks-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ks-title { font-size: 15px; }
-#kids-status-toggle { margin: 0; }
+.ks-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ks-head-actions .btn { margin: 0; }
+#kids-next { min-width: 34px; padding: 6px 9px; font-size: 15px; line-height: 1; }
 .ks-body { margin-top: 6px; }
 .kids-status.collapsed .ks-body { display: none; }
 .ks-where { font-size: 12px; color: #475569; margin-bottom: 4px; }
@@ -386,13 +371,8 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
   }
   .touch-ui { display: block; }
   .touch-ui[hidden] { display: none !important; }
-  .touch-dpad {
-    left: 8px;
-    bottom: 8px;
-  }
   .touch-palette { top: 48px; }
   .touch-places { top: 8px; }
-  .touch-lanes { left: 8px; bottom: 8px; }
   .touch-jump { right: 8px; bottom: 8px; }
   .side { padding: 12px; }
   .hint { font-size: 13px; }
@@ -404,7 +384,5 @@ input[type=color] { width: 60px; height: 32px; border: none; background: none; }
 }
 @media (max-width: 350px) {
   .touch-palette button { width: 32px; height: 32px; font-size: 15px; }
-  .touch-dpad { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px); }
-  .touch-dpad button { width: 42px; height: 42px; font-size: 20px; }
   .touch-places button { padding: 6px 7px; font-size: 11px; }
 }

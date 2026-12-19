@@ -332,6 +332,38 @@ try {
   await sleep(150);
   const obey = await page.evaluate(() => Core._kids.S().home[0].obey);
   check('кнопка «Похвалить» в панели статуса работает (+10)', obey === 60, `obey=${obey}`);
+  // маленькая кнопка смены активного ребёнка рядом со «Скрыть статус»
+  const nextInfo = await page.evaluate(() => {
+    const next = document.getElementById('kids-next');
+    const toggle = document.getElementById('kids-status-toggle');
+    return next && toggle ? {
+      sameParent: next.parentElement === toggle.parentElement,
+      text: next.textContent.trim(),
+      title: next.title,
+      small: next.classList.contains('small')
+    } : null;
+  });
+  check('рядом со «Скрыть статус» есть маленькая кнопка смены активного ребёнка',
+    nextInfo && nextInfo.sameParent && nextInfo.small && nextInfo.text.length > 0 && nextInfo.title.length > 0, JSON.stringify(nextInfo));
+  await page.evaluate(() => { const K = Core._kids; K.adopt(K.S().pool[0].id); });
+  await sleep(150);
+  const beforeCycle = await page.evaluate(() => { const K = Core._kids.S(); return { count: K.home.length, watch: K.watch, second: K.home[1] && K.home[1].id }; });
+  const cycle = [];
+  for (let i = 0; i < 3; i++) {
+    await page.click('#kids-next');
+    await sleep(80);
+    cycle.push(await page.evaluate(() => {
+      const K = Core._kids.S();
+      const k = K.home.find(q => q.id === K.watch);
+      return { watch: K.watch, name: k && k.name, title: document.getElementById('kids-status-title').textContent, ids: K.home.map(q => q.id) };
+    }));
+  }
+  check('кнопка смены активного ребёнка переключает детей по кругу и обновляет статус',
+    beforeCycle.count === 2 && beforeCycle.watch === beforeCycle.second &&
+    cycle[0].watch === cycle[0].ids[0] && cycle[0].title.includes(cycle[0].name) &&
+    cycle[1].watch === cycle[1].ids[1] && cycle[1].title.includes(cycle[1].name) &&
+    cycle[2].watch === cycle[2].ids[0],
+    JSON.stringify({ beforeCycle, cycle: cycle.map(c => c.name) }));
   // ребёнок появился в 3D и идёт за героем
   await sleep(700);
   const kidPos = await page.evaluate(() => {

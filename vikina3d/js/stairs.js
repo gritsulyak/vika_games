@@ -136,9 +136,11 @@
     if (btn) btn.classList.remove('pressed');
     if (!jumpHeld.size) holdUp = false;
   }
+  const laneSwipes = new Map(); // pointerId -> {lastX, lastY}
   function clearJumps() {
     for (const btn of jumpHeld.values()) if (btn) btn.classList.remove('pressed');
     jumpHeld.clear();
+    laneSwipes.clear();
     holdUp = false;
   }
   if (jumpBtn) {
@@ -151,22 +153,12 @@
     jumpBtn.addEventListener('contextmenu', e => e.preventDefault());
     jumpBtn.addEventListener('lostpointercapture', e => endJump(e.pointerId));
   }
-  for (const b of document.querySelectorAll('#stairs-touch [data-lane]')) {
-    const d = Number(b.dataset.lane);
-    b.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      if (!active || stage !== 3) return;
-      lane = Math.max(0, Math.min(2, lane + d));
-      b.classList.add('pressed');
-    });
-    const up = () => b.classList.remove('pressed');
-    b.addEventListener('pointerup', up);
-    b.addEventListener('pointercancel', up);
-    b.addEventListener('pointerleave', up);
-    b.addEventListener('contextmenu', e => e.preventDefault());
+  function endPointer(e) {
+    endJump(e.pointerId);
+    laneSwipes.delete(e.pointerId);
   }
-  window.addEventListener('pointerup', e => endJump(e.pointerId));
-  window.addEventListener('pointercancel', e => endJump(e.pointerId));
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
   window.addEventListener('blur', clearJumps);
 
   const JUMP_KEYS = ['Space', 'ArrowUp', 'KeyW'];
@@ -188,6 +180,19 @@
   cv.addEventListener('pointerdown', e => {
     if (!active || stage !== 3) return;
     startJump(e.pointerId, null);
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      laneSwipes.set(e.pointerId, { lastX: e.clientX, lastY: e.clientY });
+    }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!active || stage !== 3) return;
+    const sw = laneSwipes.get(e.pointerId);
+    if (!sw) return;
+    const dx = e.clientX - sw.lastX, dy = e.clientY - sw.lastY;
+    if (Math.abs(dx) >= 26 && Math.abs(dx) > Math.abs(dy)) {
+      lane = Math.max(0, Math.min(2, lane + Math.sign(dx)));
+      sw.lastX = e.clientX; sw.lastY = e.clientY;
+    }
   });
   cv.addEventListener('pointerup', e => {
     if (!active) return;

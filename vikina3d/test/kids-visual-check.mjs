@@ -128,14 +128,15 @@ const statusPanel = await page.evaluate(() => {
     values: [...panel.querySelectorAll('.ks-field b')].map(b => b.textContent),
     praiseGreen: pc[1] > 140 && pc[1] > pc[0] + 40 && pc[1] > pc[2] + 20,
     scoldRed: sc[0] > 180 && sc[0] > sc[1] + 80 && sc[0] > sc[2] + 80,
+    nextBtn: !!document.getElementById('kids-next') && document.getElementById('kids-next').parentElement === document.getElementById('kids-status-toggle').parentElement,
     rectTop: Math.round(pr.top), canvasBottom: Math.round(cr.bottom)
   };
 });
 check('панель статуса рисуется под игровым полем (не поверх canvas)',
   statusPanel.visible && statusPanel.below && statusPanel.fields === 4 && statusPanel.values.every(v => v !== ''),
   JSON.stringify(statusPanel));
-check('в панели статуса есть кнопки «Похвалить» (зелёная) и «Наказать» (красная)',
-  statusPanel.praiseGreen && statusPanel.scoldRed && statusPanel.title.length > 0 && statusPanel.where.includes('Одето'));
+check('в панели статуса есть кнопки «Похвалить» (зелёная), «Наказать» (красная) и смены ребёнка',
+  statusPanel.praiseGreen && statusPanel.scoldRed && statusPanel.nextBtn && statusPanel.title.length > 0 && statusPanel.where.includes('Одето'));
 await page.evaluate(() => document.getElementById('kids-status-toggle').click());
 await sleep(120);
 const collapsed = await page.evaluate(() => ({
