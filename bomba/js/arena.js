@@ -1,6 +1,8 @@
 /* arena.js — «Бомба»: 3D-арена, горячая картошка на 10 секунд. */
 const Arena = (() => {
-  const PASS_RANGE = 3.2;
+  const PASS_RANGE = 5.0;        // с какого расстояния загорается кнопка «Передать»
+  const PASS_GRACE_RANGE = 6.5;  // если цель чуть отбежала, пока игрок жмёт кнопку
+  const PASS_LINGER = 0.9;       // секунд кнопка остаётся жёлтой после сближения
   const BOUNDARY = 16.1;
   const FUSE_TIME = 10;
   const MAX_FUSE = 10;
@@ -43,7 +45,7 @@ const Arena = (() => {
     active: false, raf: null, last: 0,
     phase: 'idle', countdown: 0, countShown: -1, goFx: 0,
     fuse: MAX_FUSE, holder: -1, passCd: 0, bombFly: null, noPassBack: { idx: -1, t: 0 },
-    passTarget: null, ready: false,
+    passTarget: null, ready: false, passLinger: 0,
     chars: [], particles: [], rings: [], shake: 0, boomT: 0, rewarded: false,
     lastResult: null, lastTenth: -1, lastNoTarget: 0,
     camTarget: [0, 1.2, 0], keys: new Set()
@@ -61,7 +63,7 @@ const Arena = (() => {
     dist: 11, minDist: 7, maxDist: 19, dragButton: 0, touchTwoFinger: true
   });
   A.orbit = orbit;
-  const joy = bindTouchJoystick(canvas, { tapSlop: 14 });
+  const joy = bindTouchJoystick(canvas, { tapSlop: 14, deadZone: 4, fullPull: 26 });
   A.joy = joy;
 
   const countdownEl = $('arena-countdown');
@@ -107,6 +109,8 @@ const Arena = (() => {
     A.noPassBack = { idx: -1, t: 0 };
     A.passTarget = null;
     A.ready = false;
+    A.passLinger = 0;
+    A.lastNoTarget = 0;
     A.particles.length = 0;
     A.rings.length = 0;
     A.shake = 0;
@@ -130,6 +134,7 @@ const Arena = (() => {
     $('arena-pass-side').disabled = true;
     $('arena-pass').classList.remove('ready');
     $('arena-pass-side').classList.remove('ready');
+    $('arena-pass-side').textContent = '💣 Передать бомбу';
     updatePlayersList();
   }
 
@@ -179,8 +184,13 @@ const Arena = (() => {
     const p = A.chars[0];
     if (!p || p.dead) return { target: null, ready: false };
     const t = nearestOther(p, false);
-    if (!t || t.dead || dist2d(p, t) > PASS_RANGE) return { target: null, ready: false };
-    return { target: t, ready: A.passCd <= 0 };
+    if (!t || t.dead) return { target: null, ready: false };
+    const d = dist2d(p, t);
+    if (d <= PASS_RANGE) A.passLinger = PASS_LINGER;
+    if (d <= PASS_RANGE || (d <= PASS_GRACE_RANGE && A.passLinger > 0)) {
+      return { target: t, ready: A.passCd <= 0 };
+    }
+    return { target: null, ready: false };
   }
 
   function updateHud(force) {
@@ -207,6 +217,8 @@ const Arena = (() => {
     $('arena-pass-side').disabled = !canPass;
     $('arena-pass').classList.toggle('ready', canPass);
     $('arena-pass-side').classList.toggle('ready', canPass);
+    const sideText = canPass && info.target ? `💣 Передать: ${info.target.name}` : '💣 Передать бомбу';
+    if ($('arena-pass-side').textContent !== sideText) $('arena-pass-side').textContent = sideText;
     if (changed && A.phase === 'play' && A.holder === 0) updateTip();
   }
 
@@ -247,7 +259,10 @@ const Arena = (() => {
     if (!from || from.dead) return false;
     const target = toIdx !== undefined && toIdx !== null ? A.chars[toIdx] : nearestOther(from, false);
     if (!target || target.dead) return false;
-    if (dist2d(from, target) > PASS_RANGE) {
+    const targetDist = dist2d(from, target);
+    const inRange = targetDist <= PASS_RANGE
+      || (fromIdx === 0 && targetDist <= PASS_GRACE_RANGE && A.passLinger > 0);
+    if (!inRange) {
       if (fromIdx === 0) {
         const now = performance.now();
         if (now - A.lastNoTarget > 1200) {
@@ -259,6 +274,7 @@ const Arena = (() => {
     }
     A.holder = target.idx;
     A.passCd = 0.36;
+    A.passLinger = 0;
     A.noPassBack = { idx: fromIdx, t: 1.15 };
     A.bombFly = { fromX: from.x, fromZ: from.z, t: 0 };
     if (!target.isPlayer) target.passTimer = 0.55 + Math.random() * 0.8;
@@ -359,7 +375,9 @@ const Arena = (() => {
         const sign = b.idx % 2 ? 1 : -1;
         dx = dx / d + tx * sign * 0.62;
         dz = dz / d + tz * sign * 0.62;
-        moveChar(b, dx, dz, b.speed * (A.fuse < 3 ? 1.06 : 0.94), dt);
+        // когда бомба у игрока, убегающие боты чуть медленнее — их легче догнать и передать бомбу
+        const fleeMul = holder.isPlayer ? (A.fuse < 3 ? 0.86 : 0.82) : (A.fuse < 3 ? 1.06 : 0.94);
+        moveChar(b, dx, dz, b.speed * fleeMul, dt);
       }
     }
   }
@@ -436,10 +454,12 @@ const Arena = (() => {
     $('bomb-card').classList.remove('danger');
     A.passTarget = null;
     A.ready = false;
+    A.passLinger = 0;
     $('arena-pass').disabled = true;
     $('arena-pass-side').disabled = true;
     $('arena-pass').classList.remove('ready');
     $('arena-pass-side').classList.remove('ready');
+    $('arena-pass-side').textContent = '💣 Передать бомбу';
     const won = !loser.isPlayer;
     A.lastResult = { won, loserName: loser.name };
     if (won) {
@@ -534,6 +554,7 @@ const Arena = (() => {
 
   function update(dt) {
     if (A.passCd > 0) A.passCd = Math.max(0, A.passCd - dt);
+    if (A.passLinger > 0) A.passLinger = Math.max(0, A.passLinger - dt);
     if (A.noPassBack.t > 0) A.noPassBack.t = Math.max(0, A.noPassBack.t - dt);
     if (A.bombFly) {
       A.bombFly.t += dt / 0.28;

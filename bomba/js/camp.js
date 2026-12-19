@@ -48,7 +48,7 @@ const Camp = (() => {
     dist: 12, minDist: 7, maxDist: 20, dragButton: 0, touchTwoFinger: true
   });
   C.orbit = orbit;
-  const joy = bindTouchJoystick(canvas, { tapSlop: 14 });
+  const joy = bindTouchJoystick(canvas, { tapSlop: 14, deadZone: 4, fullPull: 26 });
   C.joy = joy;
 
   function campData() {

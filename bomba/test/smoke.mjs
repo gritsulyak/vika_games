@@ -145,11 +145,12 @@ try {
     return {
       sideDisabled: side.disabled, touchDisabled: touch.disabled,
       sideReady: side.classList.contains('ready'), touchReady: touch.classList.contains('ready'),
+      sideBg: getComputedStyle(side).backgroundImage,
       tip: document.getElementById('arena-tip').textContent
     };
   });
   check('кнопка «Передать» неактивна без игрока рядом', farPass.sideDisabled && farPass.touchDisabled, JSON.stringify(farPass));
-  check('кнопка «Передать» не подсвечена без игрока рядом', !farPass.sideReady && !farPass.touchReady, JSON.stringify(farPass));
+  check('кнопка «Передать» не подсвечена без игрока рядом', !farPass.sideReady && !farPass.touchReady && !/253, 224, 71/.test(farPass.sideBg), JSON.stringify(farPass));
   await page.evaluate(() => document.getElementById('arena-pass-side').click());
   await sleep(70);
   check('неактивная кнопка не передаёт бомбу', await page.evaluate(() => Bomba.Arena.state.holder === 0));
@@ -172,12 +173,18 @@ try {
       sideDisabled: side.disabled, touchDisabled: touch.disabled,
       sideReady: side.classList.contains('ready'), touchReady: touch.classList.contains('ready'),
       sideAnim: getComputedStyle(side).animationName,
+      sideBg: getComputedStyle(side).backgroundImage,
+      touchBg: getComputedStyle(touch).backgroundImage,
+      sideText: side.textContent,
       tip: document.getElementById('arena-tip').textContent
     };
   });
   check('кнопка «Передать» активна, когда игрок рядом', !nearPass.sideDisabled && !nearPass.touchDisabled, JSON.stringify(nearPass));
   check('кнопка «Передать» подсвечена, когда игрок рядом',
     nearPass.sideReady && nearPass.touchReady && /side-ready/.test(nearPass.sideAnim), JSON.stringify(nearPass));
+  check('кнопка «Передать» становится жёлтой с именем игрока рядом',
+    /253, 224, 71/.test(nearPass.sideBg) && /253, 224, 71/.test(nearPass.touchBg) && /Мила/.test(nearPass.sideText),
+    JSON.stringify(nearPass));
   check('подсказка сообщает, что игрок рядом', /рядом/.test(nearPass.tip), nearPass.tip);
   await shot('04b-arena-ready');
   await page.click('#arena-pass-side');
@@ -187,6 +194,55 @@ try {
     sideReady: document.getElementById('arena-pass-side').classList.contains('ready')
   }));
   check('передача бомбы кнопкой «Передать»', passed.holder === 1 && !passed.sideReady, JSON.stringify(passed));
+
+  // широкая зона передачи: кнопка желтеет уже на расстоянии ~4–5
+  await page.evaluate(() => {
+    const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];
+    p.x = 0; p.z = 0; b.x = -4.4; b.z = 0;
+    A.chars[2].x = 12; A.chars[2].z = 12;
+    A.chars[3].x = 12; A.chars[3].z = -12;
+    Bomba.Arena.debug.setHolder(0);
+    Bomba.Arena.debug.setFuse(9);
+    A.passCd = 0;
+    A.passLinger = 0;
+  });
+  await sleep(70);
+  const midPass = await page.evaluate(() => {
+    const A = Bomba.Arena.state, side = document.getElementById('arena-pass-side');
+    const p = A.chars[0], b = A.chars[1];
+    return {
+      d: Math.hypot(b.x - p.x, b.z - p.z),
+      ready: A.ready, disabled: side.disabled,
+      bg: getComputedStyle(side).backgroundImage
+    };
+  });
+  check('кнопка «Передать» желтеет на расстоянии ~4–5', midPass.ready && !midPass.disabled && /253, 224, 71/.test(midPass.bg), JSON.stringify(midPass));
+  // цель чуть отбежала в момент нажатия — льготное окно позволяет передать
+  await page.evaluate(() => {
+    const b = Bomba.Arena.state.chars[1];
+    b.x = -5.2; b.z = 0;
+  });
+  await page.click('#arena-pass-side');
+  await sleep(110);
+  const lingerPass = await page.evaluate(() => ({ holder: Bomba.Arena.state.holder }));
+  check('передача срабатывает, даже если цель чуть отбежала при нажатии', lingerPass.holder === 1, JSON.stringify(lingerPass));
+  // вне зоны (без сближения) кнопка снова неактивна
+  await page.evaluate(() => {
+    const A = Bomba.Arena.state, p = A.chars[0], b = A.chars[1];
+    p.x = 0; p.z = 0; b.x = -6.2; b.z = 0;
+    A.chars[2].x = 12; A.chars[2].z = 12;
+    A.chars[3].x = 12; A.chars[3].z = -12;
+    Bomba.Arena.debug.setHolder(0);
+    Bomba.Arena.debug.setFuse(9);
+    A.passCd = 0;
+    A.passLinger = 0;
+  });
+  await sleep(40);
+  const tooFar = await page.evaluate(() => ({
+    ready: Bomba.Arena.state.ready,
+    disabled: document.getElementById('arena-pass-side').disabled
+  }));
+  check('вне зоны передачи кнопка снова неактивна', !tooFar.ready && tooFar.disabled, JSON.stringify(tooFar));
 
   // передача по пробелу, таймер не сбрасывается
   await page.evaluate(() => {
@@ -238,6 +294,67 @@ try {
   const speedRatio = avgWith / avgWithout;
   check('с бомбой игрок бежит примерно на 10% быстрее', speedRatio > 1.06 && speedRatio < 1.15,
     `без=${avgWithout.toFixed(2)} с=${avgWith.toFixed(2)} ×${speedRatio.toFixed(3)}`);
+
+  // реальный кейс: догоняем ближайшего бота и жмём пожелтевшую кнопку «Передать»
+  await page.evaluate(() => {
+    Bomba.Arena.startRound();
+    Bomba.Arena.debug.skipCountdown();
+    Bomba.Arena.debug.setHolder(0);
+  });
+  await sleep(120);
+  const chase = { passed: false, yellowSeen: false, minDist: 999, time: 0 };
+  const chaseStart = Date.now();
+  const heldKeys = new Set();
+  const holdKeys = async desired => {
+    for (const k of [...heldKeys]) {
+      if (!desired.has(k)) { heldKeys.delete(k); await page.keyboard.up(k); }
+    }
+    for (const k of desired) {
+      if (!heldKeys.has(k)) { heldKeys.add(k); await page.keyboard.down(k); }
+    }
+  };
+  while (Date.now() - chaseStart < 6000) {
+    const st = await page.evaluate(() => {
+      const A = Bomba.Arena.state, p = A.chars[0];
+      let best = null, bd = Infinity;
+      for (const c of A.chars) {
+        if (c.isPlayer || c.dead) continue;
+        const d = Math.hypot(c.x - p.x, c.z - p.z);
+        if (d < bd) { bd = d; best = c; }
+      }
+      const side = document.getElementById('arena-pass-side');
+      return {
+        px: p.x, pz: p.z, tx: best.x, tz: best.z, d: bd,
+        holder: A.holder, phase: A.phase, yaw: A.ren.cam.yaw,
+        ready: A.ready, disabled: side.disabled,
+        bg: getComputedStyle(side).backgroundImage, text: side.textContent
+      };
+    });
+    if (st.d < chase.minDist) chase.minDist = st.d;
+    if (st.holder !== 0) { chase.passed = true; break; }
+    if (st.phase !== 'play') break;
+    if (st.ready && !st.disabled) {
+      if (/253, 224, 71/.test(st.bg) && /(Мила|Тим|Рокки)/.test(st.text)) chase.yellowSeen = true;
+      await holdKeys(new Set());
+      await page.click('#arena-pass-side');
+      await sleep(80);
+      if (await page.evaluate(() => Bomba.Arena.state.holder !== 0)) { chase.passed = true; break; }
+    } else {
+      const dx = st.tx - st.px, dz = st.tz - st.pz;
+      const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
+      const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
+      const iy = dx * fx + dz * fz, ix = dx * rx + dz * rz;
+      const want = new Set();
+      if (iy > 0.2) want.add('KeyW'); else if (iy < -0.2) want.add('KeyS');
+      if (ix > 0.2) want.add('KeyD'); else if (ix < -0.2) want.add('KeyA');
+      await holdKeys(want);
+    }
+    await sleep(40);
+  }
+  await holdKeys(new Set());
+  chase.time = +((Date.now() - chaseStart) / 1000).toFixed(2);
+  check('реальный кейс: догнал бота и передал бомбу кнопкой', chase.passed, JSON.stringify(chase));
+  check('реальный кейс: кнопка «Передать» пожелтела с именем игрока', chase.yellowSeen, JSON.stringify(chase));
 
   // победа: бомба у бота рядом с игроком, взрываем
   await page.evaluate(() => {
