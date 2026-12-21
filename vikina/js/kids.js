@@ -214,7 +214,7 @@ function renderPanel(K) {
   const bars = FIELDS.map(f => `<div class="stat"><span>${FIELD_NAMES[f]}</span><div class="bar"><i id="bar-${f}"></i></div></div>`).join('');
   p.innerHTML = `
     <h3>${faceOf(k)} <span id="panel-name"></span></h3>
-    <p class="hint">Сейчас: ${PLACES[K.place || 'home']}</p>
+    <p class="hint">Сейчас: ${PLACES[K.place || 'home'].name}</p>
     ${bars}
     ${placeSection(K, k)}
     <p class="hint">Одето: ${CLOTHES[k.clothes].name}, обувь: ${SHOES[k.shoes].name}.</p>
