@@ -83,7 +83,19 @@ for (const vp of [
     check(`${vp.name}: старт без горизонтальной прокрутки`, await overflow());
     await page.tap('#btn-play');
     await sleep(250);
-    check(`${vp.name}: хаб без горизонтальной прокрутки`, await overflow());
+    check(`${vp.name}: выбор персонажа открыт`, await page.$eval('#screen-create', el => el.classList.contains('active')));
+    await page.evaluate(() => {
+      document.querySelectorAll('#styles .btn')[2].click(); // принцесса
+      const n = document.getElementById('char-name');
+      n.value = 'Мобилка';
+      n.dispatchEvent(new Event('input'));
+      document.getElementById('btn-save-char').click();
+    });
+    await sleep(250);
+    check(`${vp.name}: общий хаб без горизонтальной прокрутки`, await overflow());
+    await page.tap('#screen-hub [data-go="bomba"]');
+    await sleep(200);
+    check(`${vp.name}: хаб Бомбы без горизонтальной прокрутки`, await overflow());
     check(`${vp.name}: карточка Хамкелекона видна`, await page.$eval('#card-camp', el => {
       const r = el.getBoundingClientRect();
       return r.width > 200 && r.height > 60;
@@ -92,6 +104,10 @@ for (const vp of [
     // арена
     await page.tap('#card-arena');
     await sleep(350);
+    check(`${vp.name}: в арене выбранный персонаж`, await page.evaluate(() => {
+      const c = Bomba.Arena.state.chars[0];
+      return c.name === 'Мобилка' && c.colors.shirt === Core.data.char.shirt;
+    }));
     check(`${vp.name}: арена без горизонтальной прокрутки`, await overflow());
     const arenaBox = await page.$eval('#arena-canvas', el => {
       const r = el.getBoundingClientRect();
@@ -244,6 +260,10 @@ for (const vp of [
     });
     await sleep(350);
     check(`${vp.name}: Хамкелекон без горизонтальной прокрутки`, await overflow());
+    check(`${vp.name}: в Хамкелеконе выбранный персонаж`, await page.evaluate(() => {
+      const p = Bomba.Camp.state.player;
+      return p.name === 'Мобилка' && p.colors.shirt === Core.data.char.shirt;
+    }));
     const campBox = await page.$eval('#camp-canvas', el => {
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };

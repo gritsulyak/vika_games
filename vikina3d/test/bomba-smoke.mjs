@@ -63,8 +63,21 @@ try {
 
   await page.click('#btn-play');
   await sleep(250);
+  check('новый игрок попадает к выбору персонажа', await page.$eval('#screen-create', el => el.classList.contains('active')));
+  await page.evaluate(() => {
+    document.querySelectorAll('#styles .btn')[5].click(); // зомби-стиль
+    const n = document.getElementById('char-name');
+    n.value = 'Бомбик';
+    n.dispatchEvent(new Event('input'));
+  });
+  await page.click('#btn-save-char');
+  await sleep(250);
+  check('общий хаб открылся', await page.$eval('#screen-hub', el => el.classList.contains('active')));
+  check('карточка Бомбы есть в общем хабе', await page.$('#screen-hub [data-go="bomba"]') !== null);
+  await page.click('#screen-hub [data-go="bomba"]');
+  await sleep(200);
   await shot('02-hub');
-  check('хаб открылся', await page.$eval('#screen-hub', el => el.classList.contains('active')));
+  check('хаб Бомбы открылся', await page.$eval('#screen-bomba', el => el.classList.contains('active')));
   check('Хамкелекон закрыт', await page.$eval('#card-camp', el => el.classList.contains('locked')));
   check('стартовый кошелёк 40 фантиков', await page.$eval('#fantiki', el => el.textContent === '40'));
   check('локации арены — 3 кнопки', await page.$$eval('#theme-chips .theme-chip', els => els.length === 3));
@@ -89,6 +102,12 @@ try {
   check('раунд идёт, 4 персонажа', play.phase === 'play' && play.chars === 4, JSON.stringify(play));
   check('таймер бомбы стартует с 10 и тикает', play.fuse > 8.5 && play.fuse <= 10, 'fuse=' + play.fuse.toFixed(2));
   check('canvas отрисован', play.canvasW > 100, 'w=' + play.canvasW);
+  const heroArena = await page.evaluate(() => {
+    const c = Bomba.Arena.state.chars[0];
+    return { name: c.name, colors: c.colors, saved: Core.data.char };
+  });
+  check('в арене выбранный персонаж', heroArena.name === 'Бомбик' && heroArena.colors.shirt === heroArena.saved.shirt && heroArena.colors.skin === heroArena.saved.skin,
+    JSON.stringify({ name: heroArena.name, shirt: heroArena.colors.shirt }));
   await shot('04-arena-play');
 
   // движение игрока
@@ -450,7 +469,7 @@ try {
   // из результата можно сменить локацию
   await clickText('#ov-actions button', 'Сменить локацию');
   await sleep(250);
-  check('из результата можно сменить локацию', await page.$eval('#screen-hub', el => el.classList.contains('active')));
+  check('из результата можно сменить локацию', await page.$eval('#screen-bomba', el => el.classList.contains('active')));
 
   // снежная локация и проигрыш: бомба взрывается у игрока
   await page.click('#theme-chips .theme-chip:nth-child(2)');
@@ -476,7 +495,7 @@ try {
   check('за проигрыш +1 кнопка и фантики не меняются', loss.fantiki === 240 && loss.knopki === 6, JSON.stringify({ f: loss.fantiki, k: loss.knopki }));
   await clickText('#ov-actions button', 'Сменить локацию');
   await sleep(250);
-  check('после проигрыша можно вернуться к локациям', await page.$eval('#screen-hub', el => el.classList.contains('active')));
+  check('после проигрыша можно вернуться к локациям', await page.$eval('#screen-bomba', el => el.classList.contains('active')));
 
   // закатная тема и победа без сброса таймера
   await page.click('#theme-chips .theme-chip:nth-child(3)');
@@ -503,6 +522,12 @@ try {
   }));
   check('Хамкелекон открыт за 20 кнопок', campState.screen === 'camp' && campState.unlocked && campState.knopki === 0, JSON.stringify(campState));
   check('Огонёк на месте', campState.state === 'idle', campState.state);
+  const heroCamp = await page.evaluate(() => {
+    const p = Bomba.Camp.state.player;
+    return { name: p.name, colors: p.colors, saved: Core.data.char };
+  });
+  check('в Хамкелеконе тот же выбранный персонаж', heroCamp.name === 'Бомбик' && heroCamp.colors.shirt === heroCamp.saved.shirt && heroCamp.colors.hair === heroCamp.saved.hair,
+    JSON.stringify({ name: heroCamp.name, shirt: heroCamp.colors.shirt }));
 
   // направления движения относительно камеры в Хамкелеконе
   await page.evaluate(() => { Bomba.Camp.state.orbit.yaw = -0.7; });

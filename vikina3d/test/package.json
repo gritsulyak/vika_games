@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node run.mjs && node mobile-check.mjs",
+    "test": "node run.mjs && node bomba-smoke.mjs && node mobile-check.mjs && node bomba-mobile.mjs",
     "test:shots": "node run.mjs --shots",
-    "test:mobile": "node mobile-check.mjs",
+    "test:mobile": "node mobile-check.mjs && node bomba-mobile.mjs",
+    "test:bomba": "node bomba-smoke.mjs && node bomba-mobile.mjs",
     "test:visual": "node visual-check.mjs",
     "test:perf": "node perf-check.mjs"
   },

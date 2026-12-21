@@ -30,10 +30,11 @@ h1, h2, h3 { margin: 6px 0; }
 
 .start { text-align: center; margin-top: 12vh; color: #fff; }
 .title {
-  font-size: 72px;
+  font-size: clamp(38px, 11vw, 72px);
   color: #facc15;
   text-shadow: 0 6px 0 #92400e, 0 0 30px rgba(0,0,0,.35);
-  letter-spacing: 6px;
+  letter-spacing: clamp(1px, 0.7vw, 6px);
+  overflow-wrap: anywhere;
 }
 .subtitle { font-size: 20px; margin-bottom: 30px; }
 

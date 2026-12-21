@@ -3,20 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Закулисье 3D</title>
+<title>Викины 3D игры</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/bomba.css">
 </head>
 <body>
 
 <header id="topbar" class="hidden">
-  <div class="logo">ЗАКУЛИСЬЕ 3D</div>
-  <div class="coins">🪙 <span id="coins">0</span></div>
+  <div class="logo">🧱 ВИКИНЫ 3D</div>
+  <div class="wallet">
+    <span class="pill" title="Монеты">🪙 <b id="coins">0</b></span>
+    <span class="pill" title="Фантики">🍬 <b id="fantiki">0</b></span>
+    <span class="pill" title="Кнопки">🔘 <b id="knopki">0</b></span>
+  </div>
 </header>
 
 <section id="screen-start" class="screen active">
   <div class="start">
-    <h1 class="title">ЗАКУЛИСЬЕ 3D</h1>
-    <p class="subtitle">Роблокс-мир: строй дом, расти детей, проходи полосу с зомби</p>
+    <h1 class="title">ВИКИНЫ 3D</h1>
+    <p class="subtitle">Один персонаж — четыре 3D-игры: строй дом, расти детей, проходи лестницы и убегай от бомбы</p>
     <button class="btn big" id="btn-play">▶ Играть</button>
   </div>
 </section>
@@ -56,10 +62,65 @@
       <h3>Лестницы 3D</h3>
       <p>Выбери кнопку, залезь на лестницу и пройди 3D-полосу с зомби. Приз: 2000 🪙</p>
     </div>
+    <div class="card bomb-card-hub" data-go="bomba">
+      <div class="icon">💣</div>
+      <h3>Бомба 3D</h3>
+      <p>Горячая бомба на 10 секунд, три арены и Хамкелекон с костром-питомцем. Победа — 200 🍬 и 5 🔘.</p>
+    </div>
   </div>
   <div class="row">
+    <p class="hub-character">Твой персонаж: <b id="hub-character">Игрок</b> — он играет во всех режимах.</p>
     <button class="btn" data-go="create">Сменить персонажа</button>
   </div>
+</section>
+
+<section id="screen-bomba" class="screen">
+  <div class="game-bar">
+    <button class="btn small" data-go="hub">← В меню</button>
+    <h2>💣 Бомба 3D</h2>
+    <button class="btn small" data-go="create">Сменить персонажа</button>
+  </div>
+  <div class="hub-head">
+    <h2>Куда пойдём?</h2>
+    <p class="hub-sub">Побеждай, собирай фантики и кнопки — и открывай новые места. Играет <b id="bomba-character">Игрок</b>.</p>
+  </div>
+  <div class="locations">
+    <article class="loc-card arena-card" id="card-arena" tabindex="0" role="button" aria-label="Играть в Бомба-арену">
+      <div class="loc-art">💣</div>
+      <div class="loc-info">
+        <h3>Бомба-арена</h3>
+        <p>4 игрока, одна бомба и 10 секунд на всё. Беги, догоняй и передавай, пока не взорвался.</p>
+        <div class="loc-tags"><span>🏆 +200 🍬</span><span>🔘 +5 за победу</span></div>
+        <span class="loc-go">Играть →</span>
+      </div>
+    </article>
+    <article class="loc-card camp-card locked" id="card-camp" tabindex="0" role="button" aria-label="Открыть Хамкелекон">
+      <div class="loc-art">🔥</div>
+      <div class="loc-info">
+        <h3>Хамкелекон</h3>
+        <p>Костёр-питомец: бери на руки, корми угольками и дровами. Долго понесёшь — выпрыгнет и пойдёт гулять.</p>
+        <div class="camp-unlock">
+          <div class="progress"><i id="camp-progress"></i></div>
+          <div id="camp-lock" class="lock-note">Нужно 20 кнопок.</div>
+        </div>
+        <span class="loc-go" id="camp-go">Войти →</span>
+      </div>
+    </article>
+  </div>
+  <div class="hub-panel panel">
+    <div class="hub-row">
+      <div>
+        <h3>Локации арены</h3>
+        <p class="small">Меняй арену — это бесплатно.</p>
+      </div>
+      <div id="theme-chips" class="theme-chips"></div>
+    </div>
+    <div class="hub-row hub-stats">
+      <span>🏆 Побед: <b id="hub-wins">0</b></span>
+      <span id="hub-camp-note" class="small"></span>
+    </div>
+  </div>
+  <p class="hub-foot">Управление: WASD/стрелки или палец по экрану. Пробел или кнопка «Передать» — передать бомбу.</p>
 </section>
 
 <section id="screen-build" class="screen">
@@ -177,10 +238,111 @@
   </div>
 </section>
 
+<section id="screen-arena" class="screen">
+  <div class="game-bar">
+    <button class="btn small" data-go="bomba">← Локации</button>
+    <h2>💣 Бомба-арена</h2>
+    <div class="wave" id="arena-loc-name">Луговой двор</div>
+  </div>
+  <div class="game-layout">
+    <div class="panel canvas-wrap arena-wrap">
+      <div class="canvas-stage" id="arena-stage">
+        <canvas id="arena-canvas"></canvas>
+        <div class="canvas-hud arena-hud">
+          <div class="bomb-card" id="bomb-card">
+            <div class="bomb-card-top"><span class="bomb-mini">💣</span><span>Бомба у:</span> <b id="bomb-owner">—</b></div>
+            <div class="bomb-time"><b id="bomb-timer">10.0</b><span>сек</span></div>
+            <div class="bomb-bar"><i id="bomb-bar"></i></div>
+          </div>
+          <div class="arena-right">
+            <div class="reward-chip">🏆 +200 🍬</div>
+            <div class="reward-chip small-chip">🔘 +5 кнопок</div>
+          </div>
+        </div>
+        <div id="arena-countdown" class="countdown"></div>
+        <div class="touch-ui arena-touch">
+          <button type="button" class="pass-btn" id="arena-pass">ПЕРЕДАТЬ</button>
+        </div>
+        <div id="arena-flash" class="flash"></div>
+      </div>
+      <div class="arena-tip" id="arena-tip">Беги от бомбы! Кнопка «Передать» загорится, когда игрок окажется рядом.</div>
+      <p class="hint hint-desktop">WASD/стрелки — бежать, мышь — вращать камеру, колесо — зум. Пробел или клик по полю — передать бомбу ближайшему игроку, когда он рядом. С бомбой в руках бежишь на 10% быстрее! У кого бомба, когда таймер дойдёт до нуля, — тот проиграл.</p>
+      <p class="hint hint-touch">Веди палец по полю — герой бежит за пальцем. Двумя пальцами — камера и зум. Кнопка «ПЕРЕДАТЬ» станет жёлтой, когда игрок окажется рядом, — жми её вторым пальцем, не отпуская движение (или тапай по полю). С бомбой бежишь на 10% быстрее, а соперники убегают медленнее!</p>
+    </div>
+    <aside class="panel side arena-side">
+      <h3>Кто с бомбой?</h3>
+      <div id="arena-players" class="players"></div>
+      <h3>Правила</h3>
+      <p class="small">Бомба тикает 10 секунд и не останавливается, когда её передают. Кнопка «Передать» станет жёлтой и покажет имя игрока, как только он окажется рядом, — тогда жми! После твоего паса бот целую секунду не возвращает бомбу тебе и ищет других игроков. С бомбой в руках ты бежишь на 10% быстрее, а убегающие соперники чуть медленнее. Победа — +200 🍬 и +5 🔘.</p>
+      <div class="side-actions">
+        <button class="btn" id="arena-pass-side">💣 Передать бомбу</button>
+        <button class="btn ghost" id="arena-restart">🔁 Новый раунд</button>
+        <button class="btn ghost" data-go="bomba">🗺 Сменить локацию</button>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section id="screen-camp" class="screen">
+  <div class="game-bar">
+    <button class="btn small" data-go="bomba">← Локации</button>
+    <h2>🔥 Хамкелекон</h2>
+    <div class="wave" id="camp-clock">Огонёк греется</div>
+  </div>
+  <div class="game-layout">
+    <div class="panel canvas-wrap camp-wrap">
+      <div class="canvas-stage" id="camp-stage">
+        <canvas id="camp-canvas"></canvas>
+        <div class="canvas-hud camp-hud">
+          <div class="pet-hud">
+            <div class="pet-hud-title">🔥 <b id="camp-pet-name">Огонёк</b></div>
+            <div class="mini-stat"><span>Сытость</span><div class="mini-bar"><i id="camp-hud-hunger"></i></div></div>
+            <div class="mini-stat"><span>Настроение</span><div class="mini-bar mood"><i id="camp-hud-mood"></i></div></div>
+            <div class="carry-bar" id="camp-carry-wrap"><span>На руках</span><div class="mini-bar carry"><i id="camp-carry"></i></div></div>
+          </div>
+        </div>
+        <div class="touch-ui camp-touch">
+          <button type="button" id="camp-touch-pick">🤲 Взять</button>
+          <div class="touch-feeds">
+            <button type="button" data-feed="coal">🔥 10</button>
+            <button type="button" data-feed="wood">🪵 3</button>
+          </div>
+        </div>
+      </div>
+      <p class="hint hint-desktop">WASD/стрелки — ходить, мышь — камера, колесо — зум. Подойди к Огоньку и нажми «Взять» (или кликни по нему). Долго на руках не держи: через 12 секунд он выпрыгнет и пойдёт гулять, а потом вернётся сам. Корми угольками и дровами.</p>
+      <p class="hint hint-touch">Веди палец по полю — герой идёт за пальцем. Двумя пальцами — камера. Тап по Огоньку — взять или опустить. Кнопки «🔥 10» и «🪵 3» — покормить. Если долго носить, Огонёк выпрыгнет и пойдёт гулять, а потом вернётся сам.</p>
+    </div>
+    <aside class="panel side camp-side">
+      <h3>Огонёк</h3>
+      <div class="camp-stats">
+        <div class="stat"><span>Сытость</span><div class="stat-bar"><i id="camp-hunger"></i></div><b id="camp-hunger-val">0</b></div>
+        <div class="stat"><span>Настроение</span><div class="stat-bar mood"><i id="camp-mood"></i></div><b id="camp-mood-val">0</b></div>
+      </div>
+      <div id="camp-status" class="camp-status">Огонёк греется у кострища.</div>
+      <div class="camp-actions">
+        <button class="btn" id="btn-pick">🤲 Взять на руки</button>
+        <button class="btn ghost" id="btn-kick">🚪 Выгнать</button>
+        <button class="btn danger" id="btn-goodbye">👋 Иди найди другую семью</button>
+        <button class="btn" id="btn-new" hidden>🔥 Завести новый костёр — 50 🍬</button>
+      </div>
+      <h3>Покормить</h3>
+      <div class="feed-row">
+        <button class="btn feed coal" data-feed="coal">🔥 Уголёк <small>10 🍬</small></button>
+        <button class="btn feed wood" data-feed="wood">🪵 Дрова <small>3 🍬</small></button>
+      </div>
+      <p class="small">Уголёк даёт +32 сытости, дрова — +16. Если Огонёк голодает, настроение падает.</p>
+      <p id="camp-note" class="note"></p>
+    </aside>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
 <div id="overlay" class="overlay hidden">
-  <div class="box">
+  <div class="box overlay-card">
+    <div id="ov-icon" class="ov-icon"></div>
     <h2 id="ov-title"></h2>
     <p id="ov-text"></p>
+    <div id="ov-actions" class="ov-actions" hidden></div>
     <button id="ov-btn" class="btn big"></button>
   </div>
 </div>
@@ -191,5 +353,7 @@
 <script src="js/build.js"></script>
 <script src="js/kids.js"></script>
 <script src="js/stairs.js"></script>
+<script src="js/arena.js"></script>
+<script src="js/camp.js"></script>
 </body>
 </html>

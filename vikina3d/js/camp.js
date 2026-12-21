@@ -14,6 +14,7 @@ const Camp = (() => {
   };
 
   const PLAYER_COLORS = { shirt: '#14b8a6', pants: '#1e3a8a', skin: '#ffd9a8', hair: '#7c2d12' };
+  const heroChar = () => Core.data.char || { name: 'Ты', colors: PLAYER_COLORS };
   const STARS = [];
   for (let i = 0; i < 28; i++) {
     const a = i * 2.399;
@@ -25,7 +26,7 @@ const Camp = (() => {
     active: false, raf: null, last: 0, t: 0,
     ren: null, orbit: null, joy: null,
     keys: new Set(),
-    player: { x: 2.2, z: 1.6, yaw: -2.44, walkT: 0, move: 0, colors: PLAYER_COLORS },
+    player: { x: 2.2, z: 1.6, yaw: -2.44, walkT: 0, move: 0, colors: heroChar(), name: heroChar().name },
     pet: {
       x: PIT.x, z: PIT.z, yaw: 0, state: 'idle',
       carry: 0, walkT: 0, timer: 0, tx: PIT.x, tz: PIT.z
@@ -741,7 +742,7 @@ const Camp = (() => {
       x: pl.x, y: 0, z: pl.z, yaw: pl.yaw, scale: 1,
       walkT: pl.walkT, move: pl.move, colors: pl.colors, pose: 'walk'
     });
-    ren.label('Ты', [pl.x, 2.42, pl.z], { size: 12, color: '#fde047', stroke: 'rgba(15,23,42,.85)' });
+    ren.label(pl.name || 'Ты', [pl.x, 2.42, pl.z], { size: 12, color: '#fde047', stroke: 'rgba(15,23,42,.85)' });
   }
 
   function drawTree(x, z, s = 1) {
@@ -916,6 +917,8 @@ const Camp = (() => {
     orbit.dist = 12;
     C.player.x = 2.2; C.player.z = 1.6; C.player.yaw = -2.44;
     C.player.walkT = 0; C.player.move = 0;
+    C.player.colors = heroChar();
+    C.player.name = heroChar().name;
     C.camTarget = [2.2, 1.1, 1.6];
     C.particles.length = 0;
     C.bubble.text = ''; C.bubble.t = 0;

@@ -427,9 +427,19 @@ try {
   // удержание кнопки прыжка: прыжок, а второй палец на поле (свайп полосы) не сбрасывает удержание
   await page.evaluate(() => { Core._stairs.lane = 1; });
   const jumpC = await center('#stairs-jump');
+  const jumpWatch = page.evaluate(() => new Promise(resolve => {
+    let maxPy = 0, sawHold = false, frames = 0;
+    const tick = () => {
+      const st = Core._stairs;
+      if (st.holdUp) sawHold = true;
+      maxPy = Math.max(maxPy, st.py);
+      if ((sawHold && maxPy > 0.3) || ++frames > 180) resolve({ py: maxPy, hold: st.holdUp, sawHold, frames });
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
   const jt = await page.touchscreen.touchStart(jumpC.x, jumpC.y);
-  await sleep(140);
-  const jState = await page.evaluate(() => ({ py: Core._stairs.py, hold: Core._stairs.holdUp }));
+  const jState = await jumpWatch;
   check('лестницы mobile: кнопка прыжка поднимает героя и держит удержание', jState.py > 0.3 && jState.hold, JSON.stringify(jState));
   const ssx = sCv.left + sCv.w * 0.5, ssy = sCv.top + sCv.h * 0.45;
   const lt = await page.touchscreen.touchStart(ssx, ssy);

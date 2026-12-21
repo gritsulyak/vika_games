@@ -9,8 +9,25 @@ const STYLES = {
   hero:     { name: 'Супергерой', shirt: '#2563eb', pants: '#dc2626', skin: '#f1c27d', hair: '#fde047' }
 };
 
+const ARENA_LOCATIONS = [
+  { key: 'meadow', name: 'Луговой двор', icon: '🌿' },
+  { key: 'snow', name: 'Снежная арена', icon: '❄️' },
+  { key: 'sunset', name: 'Закатная крыша', icon: '🌇' }
+];
+const CAMP_PRICE = 20;
+const CAMP_NEW_PRICE = 50;
+const BOMB_SAVE_KEY = 'bomba-save-v1';
+
 const $ = id => document.getElementById(id);
 const rnd = n => Math.floor(Math.random() * n);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const dist2d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const lerpAngle = (a, b, t) => {
+  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+};
+const fmt1 = v => (Math.round(v * 10) / 10).toFixed(1);
 
 /* Общий хелпер для экранных стрелок (d-pad): мышь + мультитач.
    Держит набор keys, пока палец на кнопке; корректно отпускает при
@@ -70,7 +87,7 @@ function bindTouchJoystick(canvas, opts = {}) {
   const TAP_SLOP = opts.tapSlop || 16;
   const touches = new Set();
   const st = {
-    pointerId: null, active: false, camera: false,
+    pointerId: null, active: false, camera: false, cameraUsed: false,
     ox: 0, oy: 0, dx: 0, dy: 0, moved: 0,
     vx: 0, vy: 0, lastMoved: false
   };
@@ -98,7 +115,7 @@ function bindTouchJoystick(canvas, opts = {}) {
   }
   function pauseForCamera() {
     if (!st.active) return;
-    st.camera = true; st.vx = 0; st.vy = 0;
+    st.camera = true; st.cameraUsed = true; st.vx = 0; st.vy = 0;
   }
   function resumeAfterCamera() {
     if (!st.active) return;
@@ -125,7 +142,7 @@ function bindTouchJoystick(canvas, opts = {}) {
       return;
     }
     e.preventDefault();
-    st.active = true; st.pointerId = e.pointerId; st.camera = false;
+    st.active = true; st.pointerId = e.pointerId; st.camera = false; st.cameraUsed = false;
     st.ox = e.clientX; st.oy = e.clientY;
     st.dx = 0; st.dy = 0; st.moved = 0; st.vx = 0; st.vy = 0;
     st.lastMoved = false;
@@ -162,13 +179,18 @@ function bindTouchJoystick(canvas, opts = {}) {
   canvas.addEventListener('lostpointercapture', cancel);
   const reset = () => {
     touches.clear();
-    if (st.active) { st.active = false; st.pointerId = null; st.camera = false; st.vx = 0; st.vy = 0; el.classList.remove('on'); }
+    if (st.active) {
+      st.active = false; st.pointerId = null; st.camera = false; st.cameraUsed = false;
+      st.vx = 0; st.vy = 0;
+      el.classList.remove('on');
+    }
   };
   window.addEventListener('blur', reset);
   return {
     vec: () => ({ x: st.vx, y: st.vy }),
     active: () => st.active,
     wasDrag: e => !!(e && (e.pointerType === 'touch' || e.pointerType === 'pen') && st.lastMoved),
+    wasCamera: () => st.cameraUsed,
     reset
   };
 }
@@ -179,34 +201,82 @@ function charFrom(style, name) {
 }
 
 function showOverlay(title, text, label, cb) {
+  $('ov-icon').textContent = '';
+  $('ov-actions').innerHTML = '';
+  $('ov-actions').hidden = true;
   $('ov-title').textContent = title;
   $('ov-text').textContent = text;
   const b = $('ov-btn');
+  b.hidden = false;
   b.textContent = label;
   b.onclick = () => { hideOverlay(); if (cb) cb(); };
   $('overlay').classList.remove('hidden');
 }
 
 function hideOverlay() {
-  $('overlay').classList.add('hidden');
+  Core.hideOverlay();
 }
+
+let toastTimer = null;
+function showToast(text, kind = '', ms = 2300) {
+  const t = $('toast');
+  if (!t) return;
+  t.textContent = text;
+  t.className = 'toast show' + (kind ? ' ' + kind : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = 'toast'; }, ms);
+}
+
+const DEFAULT_SAVE = {
+  coins: 100,
+  created: false,
+  char: charFrom('roblox', 'Игрок'),
+  kids: null,
+  houses: [],
+  stairsWins: 0,
+  fantiki: 40,
+  knopki: 0,
+  unlockedCamp: false,
+  wins: 0,
+  rounds: 0,
+  arenaTheme: 'meadow',
+  camp: { hunger: 72, mood: 74, gone: false, kicked: false }
+};
 
 const Core = (() => {
   const KEY = 'zakulisye3d-save-v1';
-  const data = Object.assign({
-    coins: 100,
-    created: false,
-    char: charFrom('roblox', 'Игрок'),
-    kids: null,
-    houses: [],
-    stairsWins: 0
-  }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+  let saved = {}, legacy = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { saved = {}; }
+  try { legacy = JSON.parse(localStorage.getItem(BOMB_SAVE_KEY) || '{}') || {}; } catch (_) { legacy = {}; }
+
+  const data = Object.assign({}, DEFAULT_SAVE, saved);
+  data.camp = Object.assign({}, DEFAULT_SAVE.camp, saved.camp || legacy.camp || {});
+  // Один раз переносим прогресс старой отдельной «Бомбы 3D» в общий сейв.
+  if (!saved.bombaMigrated) {
+    for (const k of ['fantiki', 'knopki', 'unlockedCamp', 'wins', 'rounds', 'arenaTheme']) {
+      if (!(k in saved) && (k in legacy)) data[k] = legacy[k];
+    }
+    data.bombaMigrated = true;
+  }
+  data.kids = saved.kids !== undefined ? saved.kids : data.kids;
+  data.houses = Array.isArray(data.houses) ? data.houses : [];
+  data.coins = Math.max(0, Number(data.coins) || 0);
+  data.fantiki = Math.max(0, Number(data.fantiki) || 0);
+  data.knopki = Math.max(0, Number(data.knopki) || 0);
+
   const hooks = {};
   let current = 'start';
+  let overlayActions = [];
 
-  function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
-  function renderCoins() { $('coins').textContent = data.coins; }
-  function addCoins(n) { data.coins += n; save(); renderCoins(); }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {}
+  }
+  function renderCoins() {
+    if ($('coins')) $('coins').textContent = data.coins;
+    if ($('fantiki')) $('fantiki').textContent = data.fantiki;
+    if ($('knopki')) $('knopki').textContent = data.knopki;
+  }
+  function addCoins(n) { data.coins = Math.max(0, data.coins + n); save(); renderCoins(); }
   function spend(n) {
     if (data.coins < n) return false;
     data.coins -= n;
@@ -214,18 +284,68 @@ const Core = (() => {
     renderCoins();
     return true;
   }
+  function addFantiki(n) { data.fantiki = Math.max(0, data.fantiki + n); save(); renderCoins(); }
+  function addKnopki(n) { data.knopki = Math.max(0, data.knopki + n); save(); renderCoins(); }
+  function spendFantiki(n) {
+    if (data.fantiki < n) return false;
+    data.fantiki -= n; save(); renderCoins(); return true;
+  }
+  function spendKnopki(n) {
+    if (data.knopki < n) return false;
+    data.knopki -= n; save(); renderCoins(); return true;
+  }
+
+  function hideOverlay() {
+    const ov = $('overlay');
+    if (ov) ov.classList.add('hidden');
+    overlayActions = [];
+  }
+  function overlayOpen() {
+    const ov = $('overlay');
+    return !!ov && !ov.classList.contains('hidden');
+  }
+  function showOverlay(o) {
+    const ov = $('overlay');
+    if (!ov) return;
+    if ($('ov-icon')) $('ov-icon').textContent = o.icon || '';
+    $('ov-title').textContent = o.title || '';
+    $('ov-text').textContent = o.text || '';
+    const oldBtn = $('ov-btn');
+    if (oldBtn) oldBtn.hidden = true;
+    const box = $('ov-actions');
+    box.hidden = false;
+    box.innerHTML = '';
+    overlayActions = (o.actions && o.actions.length) ? o.actions : [{ label: 'Ок' }];
+    for (const a of overlayActions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn ' + (a.className || '');
+      b.textContent = a.label;
+      b.addEventListener('click', () => {
+        hideOverlay();
+        if (a.onClick) a.onClick();
+      });
+      box.appendChild(b);
+    }
+    ov.classList.remove('hidden');
+  }
 
   function go(name) {
     if (hooks[current] && hooks[current].leave) hooks[current].leave();
     current = name;
+    hideOverlay();
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
     $('topbar').classList.toggle('hidden', name === 'start' || name === 'create');
+    document.body.dataset.screen = name;
     renderCoins();
     if (hooks[name] && hooks[name].enter) hooks[name].enter();
   }
 
   return {
-    data, save, addCoins, spend, go, renderCoins,
+    data, save, addCoins, spend, go, renderCoins, renderWallet: renderCoins,
+    addFantiki, addKnopki, spendFantiki, spendKnopki,
+    hideOverlay, showOverlay, overlayOpen,
+    get current() { return current; },
     hook(name, h) { hooks[name] = h; }
   };
 })();
@@ -281,16 +401,122 @@ const Core = (() => {
     Core.data.char = draft;
     Core.data.created = true;
     Core.save();
-    Core.go('hub');
+    Core.go(launchScreen());
   };
 
   Core.hook('create', {
     enter() { draft = JSON.parse(JSON.stringify(Core.data.char)); fill(); t0 = 0; raf = requestAnimationFrame(paintPreview); },
     leave() { if (raf) cancelAnimationFrame(raf); raf = null; }
   });
-  Core.hook('hub', { enter() { $('hub-hello').textContent = `Привет, ${Core.data.char.name}!`; } });
+  Core.hook('hub', {
+    enter() {
+      $('hub-hello').textContent = `Привет, ${Core.data.char.name}!`;
+      const who = $('hub-character');
+      if (who) who.textContent = Core.data.char.name;
+    }
+  });
 })();
 
-$('btn-play').onclick = () => Core.go(Core.data.created ? 'hub' : 'create');
+/* ---------- хаб «Бомбы 3D» внутри общего мира ---------- */
+(() => {
+  function renderBombHub() {
+    Core.renderWallet();
+    if ($('hub-wins')) $('hub-wins').textContent = Core.data.wins;
+    const chips = $('theme-chips');
+    if (chips) {
+      chips.innerHTML = '';
+      for (const loc of ARENA_LOCATIONS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'theme-chip' + (Core.data.arenaTheme === loc.key ? ' on' : '');
+        b.innerHTML = `<span>${loc.icon}</span> ${loc.name}`;
+        b.addEventListener('click', () => {
+          Core.data.arenaTheme = loc.key;
+          Core.save();
+          renderBombHub();
+          showToast(`Локация арены: ${loc.name}`);
+        });
+        chips.appendChild(b);
+      }
+    }
+    const card = $('card-camp');
+    if (card) card.classList.toggle('locked', !Core.data.unlockedCamp);
+    const campGo = $('camp-go');
+    if (campGo) campGo.textContent = Core.data.unlockedCamp ? 'Войти →' : 'Открыть →';
+    if ($('camp-lock')) {
+      $('camp-lock').textContent = Core.data.unlockedCamp
+        ? 'Открыто! Заходи и забирай Огонька.'
+        : `Нужно ${CAMP_PRICE} кнопок — у тебя ${Core.data.knopki}.`;
+    }
+    const progress = $('camp-progress');
+    if (progress) {
+      progress.style.width = Math.min(100, Core.data.knopki / CAMP_PRICE * 100) + '%';
+      progress.parentElement.classList.toggle('done', Core.data.unlockedCamp);
+    }
+    if ($('hub-camp-note')) {
+      $('hub-camp-note').textContent = Core.data.unlockedCamp
+        ? 'Огонёк ждёт тебя в Хамкелеконе.'
+        : 'Кнопки дают за раунды в «Бомбе»: +5 за победу, +1 за участие.';
+    }
+    if ($('bomba-character')) $('bomba-character').textContent = Core.data.char.name;
+  }
+
+  function openCamp() {
+    if (Core.data.unlockedCamp) { Core.go('camp'); return; }
+    if (Core.data.knopki >= CAMP_PRICE) {
+      Core.showOverlay({
+        icon: '🔥',
+        title: 'Открыть Хамкелекон?',
+        text: `Потратить ${CAMP_PRICE} кнопок и познакомиться с Огоньком? Он умеет гулять, обижаться и есть угольки.`,
+        actions: [
+          {
+            label: `Открыть за ${CAMP_PRICE} 🔘`, className: 'big',
+            onClick: () => {
+              Core.spendKnopki(CAMP_PRICE);
+              Core.data.unlockedCamp = true;
+              Core.save();
+              renderBombHub();
+              Core.go('camp');
+            }
+          },
+          { label: 'Позже', className: 'ghost' }
+        ]
+      });
+    } else {
+      const need = CAMP_PRICE - Core.data.knopki;
+      Core.showOverlay({
+        icon: '🔘',
+        title: 'Ещё кнопки нужны',
+        text: `До Хамкелекона не хватает ${need} кнопок. Побеждай в «Бомбе»: за победу дают 5 кнопок, за любой раунд — 1.`,
+        actions: [
+          { label: '💣 На арену', className: 'big', onClick: () => Core.go('arena') },
+          { label: 'Понятно' }
+        ]
+      });
+    }
+  }
+
+  if ($('card-arena')) $('card-arena').addEventListener('click', () => Core.go('arena'));
+  if ($('card-camp')) {
+    $('card-camp').addEventListener('click', openCamp);
+    $('card-camp').addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCamp(); }
+    });
+  }
+  Core.hook('bomba', { enter: renderBombHub });
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && Core.overlayOpen()) {
+      Core.hideOverlay();
+      e.preventDefault();
+    }
+  });
+})();
+
+function launchScreen() {
+  return location.hash === '#bomba' && Core.data.created ? 'bomba' : (Core.data.created ? 'hub' : 'create');
+}
+$('btn-play').onclick = () => Core.go(launchScreen());
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => Core.go(b.dataset.go)));
 Core.renderCoins();
+document.body.dataset.screen = 'start';

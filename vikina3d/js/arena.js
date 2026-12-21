@@ -35,7 +35,6 @@ const Arena = (() => {
     { name: 'Тим', colors: { shirt: '#22c55e', pants: '#1e3a8a', skin: '#d6a57a', hair: '#5b3a1a' } },
     { name: 'Рокки', colors: { shirt: '#f97316', pants: '#334155', skin: '#f1c27d', hair: '#111827' } }
   ];
-  const PLAYER_COLORS = { shirt: '#ef4444', pants: '#1d4ed8', skin: '#ffd9a8', hair: '#1f2937' };
 
   const OBSTACLES = [45, 135, 225, 315].map((deg, i) => {
     const a = deg * Math.PI / 180;
@@ -81,8 +80,9 @@ const Arena = (() => {
       { x: 6.06, z: 3.5 }
     ];
     const chars = [];
+    const hero = Core.data.char || {};
     chars.push({
-      idx: 0, name: 'Ты', isPlayer: true, colors: PLAYER_COLORS,
+      idx: 0, name: hero.name || 'Ты', isPlayer: true, colors: hero,
       x: spawn[0].x, z: spawn[0].z, yaw: Math.PI, speed: 6.7,
       walkT: 0, move: 0, dead: false, passTimer: 0
     });
@@ -173,7 +173,7 @@ const Arena = (() => {
       dot.style.background = ch.colors.shirt;
       const name = document.createElement('span');
       name.className = 'p-name';
-      name.textContent = ch.isPlayer ? 'Ты' : ch.name;
+      name.textContent = ch.isPlayer ? `${ch.name} (ты)` : ch.name;
       const status = document.createElement('span');
       status.className = 'p-status';
       status.textContent = ch.dead ? '💥 выбыл' : (ch.idx === A.holder ? '💣 бомба' : '');
@@ -199,7 +199,7 @@ const Arena = (() => {
   function updateHud(force) {
     if (!A.chars.length) return;
     const h = A.chars[A.holder];
-    const name = A.holder < 0 ? '—' : (h.isPlayer ? 'Ты' : h.name);
+    const name = A.holder < 0 ? '—' : (h.name || (h.isPlayer ? 'Ты' : 'Игрок'));
     if (force || $('bomb-owner').textContent !== name) $('bomb-owner').textContent = name;
     const t = Math.max(0, A.fuse);
     const tenth = Math.ceil(t * 10) / 10;
@@ -520,7 +520,7 @@ const Arena = (() => {
         text: `Бомба взорвалась у ${r.loserName}, а ты выжил!\n\n+200 🍬 фантиков\n+5 🔘 кнопок\n\n${progress}`,
         actions: [
           { label: '🔁 Ещё раунд', className: 'big', onClick: () => startRound() },
-          { label: '🗺 Сменить локацию', className: 'ghost', onClick: () => Core.go('hub') },
+          { label: '🗺 Сменить локацию', className: 'ghost', onClick: () => Core.go('bomba') },
           ...(unlocked ? [{ label: '🔥 В Хамкелекон', onClick: () => Core.go('camp') }] : [])
         ]
       });
@@ -531,7 +531,7 @@ const Arena = (() => {
         text: `Ты держал бомбу, когда она взорвалась. В следующий раз передавай быстрее!\n\n+1 🔘 кнопка за участие\n\n${progress}`,
         actions: [
           { label: '🔁 Ещё раунд', className: 'big', onClick: () => startRound() },
-          { label: '🗺 Сменить локацию', className: 'ghost', onClick: () => Core.go('hub') },
+          { label: '🗺 Сменить локацию', className: 'ghost', onClick: () => Core.go('bomba') },
           ...(unlocked ? [{ label: '🔥 В Хамкелекон', onClick: () => Core.go('camp') }] : [])
         ]
       });
@@ -735,7 +735,7 @@ const Arena = (() => {
         x: ch.x, y: 0, z: ch.z, yaw: ch.yaw, scale: 1,
         walkT: ch.walkT, move: ch.move, colors: ch.colors, pose: 'walk'
       });
-      ren.label(ch.isPlayer ? 'Ты' : ch.name, [ch.x, 2.42, ch.z], {
+      ren.label(ch.name, [ch.x, 2.42, ch.z], {
         size: 12, color: ch.isPlayer ? '#fde047' : '#fff', stroke: 'rgba(15,23,42,.8)'
       });
     }
